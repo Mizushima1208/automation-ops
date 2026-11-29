@@ -112,9 +112,13 @@ p.parent.mkdir()
 item=dict(product='Devin', releasedOn='2026-11-27', title='架空の更新', change='架空の変更', availability='対象未公表',url='https://docs.devin.ai/release-notes/overview#fixture')
 snapshot=dict(schema='note-ai-updates-v1', checkedAt='2026-11-29T00:00:00+09:00', items=[dict(item,url='https://example.com/fake'), item])
 p.write_text(json.dumps(snapshot))
+spot='https://github.blog/engineering/fixture'
+(p.parent/'2026-11-29.spotlight.json').write_text(json.dumps(dict(schema='note-ai-spotlight-v1',
+ checkedAt='2026-11-29T00:00:00+09:00',items=[dict(publisher='GitHub',publishedOn='2026-11-26',
+ title='架空の技術事例',takeaway='比較方法',limitations='標本が少ない',fxRelevance='ログ照合',url=spot)])))
 path=f/'note_writer_result.json'
 w=json.loads(path.read_text())
-w['evidenceIds']=['ai-release-'+hashlib.sha256(b'Devin|2026-11-27|docs.devin.ai/release-notes/overview').hexdigest()[:24]]
+w['evidenceIds']=['ai-release-'+hashlib.sha256(b'Devin|2026-11-27|docs.devin.ai/release-notes/overview').hexdigest()[:24], 'ai-spotlight-'+hashlib.sha256(spot.encode()).hexdigest()[:24]]
 path.write_text(json.dumps(w))
 PY
 NOTE_FIXTURE_DATE=2026-11-30 /bin/bash "$S" --feedback-fixture
@@ -123,6 +127,7 @@ grep -q '"editorialSeries": "ai_updates"' "$A/manifest.json"
 grep -q '"articleFormat": "ai_updates.md"' "$A/manifest.json"
 grep -q '## 公式資料' "$A/article.json"
 grep -q 'https://docs.devin.ai/release-notes/overview#fixture' "$A/article.json"
+grep -q '## 参考にした技術記事' "$A/article.json"
 ! grep -q 'example.com/fake' "$A/manifest.json"
 test -z "$(find "$T/reports/note-publications" -type f -print -quit)"
 echo 'PASS: alternating routes, no-source skip, official-source validation and citation'
