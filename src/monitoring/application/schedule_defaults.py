@@ -9,7 +9,7 @@ DOTS={
 "instagram":(23,0,(6,),dt.date(2026,11,29)),
 "note":(23,0,(6,),dt.date(2026,11,29)),
 "stock":(7,0,None,dt.date(2026,11,29)),
-"diary":(20,0,None,dt.date(2026,11,28))}
+"diary":(15,0,None,dt.date(2026,11,29))}
 MAC={
 "note":("com.fx.note-daily","note記事投稿（毎日21:00）",21,0,None,90),
 "ig-market":("com.fx.market-post","Instagram市場投稿（毎日07:30）",7,30,None,90),
