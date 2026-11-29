@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.env.*
+*.log
+*.db
+*.sqlite*
+*.pem
+*.key
+*.plist
+dots-task-bindings.json
+dots-config-snapshot.json
