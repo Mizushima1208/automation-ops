@@ -140,7 +140,7 @@ STRATEGIES_REF='【現行戦略】日誌内に出典付きで示された範囲�
 # 使えるアフィリエイト一覧（選択中のAIが関連記事を最大3個選ぶ）
 mkdir -p "$NOTE_WORK"
 rm -f "$NOTE_WORK"/note_affiliates.txt
-AFFILIATE_CATALOG=$(/usr/bin/python3 -B "$IMAGE_DIR/note_affiliate_policy.py" catalog "$NOTE_ROOT/config/affiliates.json" 2>> "$LOG") || AFFILIATE_CATALOG="(適格案件なし)"
+AFFILIATE_CATALOG=$(/usr/bin/python3 -B "$IMAGE_DIR/note_affiliate_policy.py" catalog "$NOTE_ROOT/config/affiliates.json" --series "$SERIES" 2>> "$LOG") || AFFILIATE_CATALOG="(適格案件なし)"
 AFFILIATE_REF="【広告候補】下記は許可証跡がそろった候補のみ。記事の主題と環境に合う場合のみJSONのadKeyで1件提案。別案件の代替提案は不要。関連性が不明ならnull。選定は掲載面・条件・本文の一致を別工程が検証する。本文に広告URL、利用体験談、広告説明、保証文を書かない。
 $AFFILIATE_CATALOG"
 
@@ -280,7 +280,9 @@ else
     cd "$IMAGE_DIR" || exit 1
     IMAGE_OPTIONS=()
     if [ "$mode" = fallback ]; then IMAGE_OPTIONS+=(--illustrative-only); fi
-    bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
+    AD_SERIES="$SERIES"
+    if [ "$mode" = fallback ]; then AD_SERIES=methodology_fallback; fi
+    bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --affiliate-series "$AD_SERIES" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
 fi
 STATE=manifest_preflight_failed
 /usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --source-body "$BODY_FILE" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1

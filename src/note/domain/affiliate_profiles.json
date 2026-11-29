@@ -1,0 +1,60 @@
+{
+  "seriesProfiles": {
+    "ai_updates": [
+      "genai_ops_saas",
+      "genai_coding_saas"
+    ],
+    "experiment": [
+      "linux_api_vps",
+      "windows_mt_vps",
+      "book_reference",
+      "matsui_repeat",
+      "fpo_information"
+    ],
+    "methodology_fallback": []
+  },
+  "profiles": {
+    "linux_api_vps": [
+      "Linux/Node.jsとVPS・EC2比較を扱う記事",
+      "linux|node\\.?js",
+      "vps|ec2|サーバ",
+      "windows|mt[45]|metatrader"
+    ],
+    "windows_mt_vps": [
+      "Windows上のMT4/MT5用VPSの比較記事",
+      "windows|ウィンドウズ",
+      "(?<![a-z0-9])mt[45](?![a-z0-9])|metatrader",
+      "gmo|node\\.?js|linux"
+    ],
+    "matsui_repeat": [
+      "松井FXのリピート注文自体を説明する記事",
+      "松井",
+      "リピート注文",
+      "gmo|node\\.?js|linux|mt[45]"
+    ],
+    "fpo_information": [
+      "FPOの公開情報サービス自体を説明する記事",
+      "fpo|エフピーオー",
+      "メルマガ|メールマガジン",
+      "gmo|node\\.?js|linux|mt[45]"
+    ],
+    "book_reference": [
+      "記事の主題に対応する参考書を紹介する記事",
+      "書籍|参考書|本の選び方",
+      "入門|学習|参考資料",
+      "投資必勝|利益保証"
+    ],
+    "genai_ops_saas": [
+      "更新記事で扱う生成AI SaaS（ログ分析・監視・文書化）",
+      "生成ai|chatgpt|claude|コーディングai|aiエージェント|codex|devin",
+      "障害|ログ|監視|アラート|運用|文書|レポート|手順書",
+      "必ず儲|利益保証|投資必勝"
+    ],
+    "genai_coding_saas": [
+      "更新記事で扱う生成AI SaaS（開発・テスト・レビュー）",
+      "生成ai|chatgpt|claude|コーディングai|aiエージェント|codex|devin",
+      "テスト|レビュー|検証|コード|デバッグ|障害",
+      "必ず儲|利益保証|投資必勝"
+    ]
+  }
+}

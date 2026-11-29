@@ -3,13 +3,11 @@
 import argparse, datetime as dt, hashlib, json, pathlib, re, sys, unicodedata
 from urllib.parse import urlsplit
 JST=dt.timezone(dt.timedelta(hours=9))
-RULES={
-    "linux_api_vps": ("Linux/Node.jsとVPS・EC2比較を扱う記事", r"linux|node\.?js",r"vps|ec2|サーバ",r"windows|mt[45]|metatrader"),
-    "windows_mt_vps": ("Windows上のMT4/MT5用VPSの比較記事",r"windows|ウィンドウズ",r"(?<![a-z0-9])mt[45](?![a-z0-9])|metatrader",r"gmo|node\.?js|linux"),
-    "matsui_repeat": ("松井FXのリピート注文自体を説明する記事",r"松井",r"リピート注文",r"gmo|node\.?js|linux|mt[45]"),
-    "fpo_information": ("FPOの公開情報サービス自体を説明する記事",r"fpo|エフピーオー",r"メルマガ|メールマガジン",r"gmo|node\.?js|linux|mt[45]"),
-    "book_reference": ("記事の主題に対応する参考書を紹介する記事",r"書籍|参考書|本の選び方",r"入門|学習|参考資料",r"投資必勝|利益保証"),
-}
+PROFILE_FILE=pathlib.Path(__file__).resolve().parents[2]/"domain/affiliate_profiles.json"
+_PROFILE_CONFIG=json.loads(PROFILE_FILE.read_text(encoding="utf-8"))
+RULES=_PROFILE_CONFIG["profiles"]
+SERIES_PROFILES=_PROFILE_CONFIG["seriesProfiles"]
+AI_PROFILES=frozenset(SERIES_PROFILES["ai_updates"])
 KEY=re.compile(r"[a-zA-Z0-9_-]{1,64}")
 HOST=re.compile(r'[a-zA-Z0-9.-]{3,200}')
 CTA_BAD=re.compile(r"個人的に使用|愛用|を使ってい[るま]|実際に使|必ず儲|利益保証|絶対|必ず稼|無停止")
@@ -33,6 +31,13 @@ def eligibility(offer, now):
     if any(d.get(x) is not True for x in checks):return 'approval_or_conditions_unverified',None
     if not isinstance(d.get('evidenceRef'),str) or not d['evidenceRef'].strip() or d.get('fitProfile') not in RULES:
         return 'approval_or_conditions_unverified',None
+    if d['fitProfile'] in AI_PROFILES:
+        terms=d.get("productTerms")
+        if not isinstance(terms,list) or not 1<=len(terms)<=6 or any(
+            not isinstance(term,str) or not 3<=len(term.strip())<=60 or '://' in term
+            or term.strip().casefold() in {"生成ai","aiエージェント","saas","その他","生成ai saas"}
+            for term in terms):
+            return 'product_identity_unverified',None
     for k in ('conversionCondition','rejectionCondition'):
         val=d.get(k)
         if not isinstance(val,str) or not val.strip() or len(val)>420 or '://' in val:
@@ -64,7 +69,7 @@ def eligibility(offer, now):
         if hashlib.sha256(url.encode()).hexdigest()==d.get('approvedLinkSha256'):
             candidates.append({"url":url,"label":label})
     return ('eligible',candidates[0]) if len(candidates)==1 else ('link_missing_or_not_verified',None)
-def decide(catalog, proposed, title, body, slot, now=None):
+def decide(catalog, proposed, title, body, slot, now=None, series=None):
     now=now or dt.datetime.now(JST)
     d={"selectedKey":None,"reason":"no_selection","fitReason":None,"ctaVersion":None,"conditionsCheckedAt":None,
        "experiment":None}
@@ -77,11 +82,19 @@ def decide(catalog, proposed, title, body, slot, now=None):
     reason, link=eligibility(offer,now); d['reason']=reason
     if not link:return d,None
     m=offer['eligibility']
-    fit,p1,p2,opposite=RULES[m['fitProfile']]
+    profile=m['fitProfile']
+    if series is not None and profile not in SERIES_PROFILES.get(series,()):
+        d['reason']='series_profile_mismatch';return d,None
+    fit,p1,p2,opposite=RULES[profile]
     headline=unicodedata.normalize('NFKC',title).casefold()
     # Scope guard: the main search intent must already be visible in the
     # title, and required environment evidence must be present in the article.
     corpus=unicodedata.normalize('NFKC',title+"\n"+body[:15000]).casefold()
+    if profile in AI_PROFILES:
+        # The named service must be a main subject, not only a passing mention.
+        terms=[unicodedata.normalize("NFKC", term.strip()).casefold() for term in m["productTerms"]]
+        if not any(re.search(r"(?<![a-z0-9])"+re.escape(term)+r"(?![a-z0-9])",headline) for term in terms):
+            d['reason']='advertised_product_not_in_scope';return d,None
     if not ((re.search(p1,headline) or re.search(p2,headline)) and
             re.search(p1,corpus) and re.search(p2,corpus) and not re.search(opposite,corpus)):
         d['reason']='article_intent_or_environment_mismatch';return d,None
@@ -97,7 +110,7 @@ def read_proposal(path):
     except (ValueError,OSError):return "__invalid__"
 def main():
     p=argparse.ArgumentParser();p.add_argument('operation',choices=('catalog','audit'));p.add_argument('file',type=pathlib.Path)
-    a=p.parse_args(); cfg=read_catalog(a.file); now=dt.datetime.now(JST)
+    p.add_argument('--series',choices=tuple(SERIES_PROFILES));a=p.parse_args(); cfg=read_catalog(a.file); now=dt.datetime.now(JST)
     out=[]
     for k,v in cfg.items():
         status,_=eligibility(v,now)
@@ -105,6 +118,7 @@ def main():
             out.append({'key':k,'status':status})
         elif status=='eligible':
             e=v['eligibility']
+            if a.series is not None and e['fitProfile'] not in SERIES_PROFILES[a.series]:continue
             out.append(f"- {k}: {v['description_short']} ・{RULES[e['fitProfile']][0]}。成果条件: {e['conversionCondition']}。対象外条件: {e['rejectionCondition']}。")
     if a.operation=='audit':
         print(json.dumps(out,ensure_ascii=False,indent=2))

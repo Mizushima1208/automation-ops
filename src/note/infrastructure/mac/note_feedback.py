@@ -197,7 +197,8 @@ def manifest(a):
     markdown=a.source_body.read_text(encoding="utf-8")
     first,_,remaining=markdown.partition("\n")
     if first.lstrip("# ").strip()==title.strip():markdown=remaining.lstrip()
-    decision,offer=policy.decide(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate),title,markdown,a.affiliate_slot)
+    ad_series="methodology_fallback" if j.get("editorialMode")=="methodology_fallback" else j.get("editorialSeries")
+    decision,offer=policy.decide(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate),title,markdown,a.affiliate_slot,series=ad_series)
     if article.get("affiliate_selection")!=decision:raise ValueError("generator policy decision mismatch")
     adkey=decision["selectedKey"]
     expected=[offer["urls"][0]["url"]] if offer else []

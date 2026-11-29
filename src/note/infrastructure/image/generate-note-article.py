@@ -995,6 +995,7 @@ def main():
     parser.add_argument("--tags", default="FX自動売買,自動売買,アルゴリズムトレード,システムトレード,FX")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--no-affiliate", action="store_true", help="アフィリエイト挿入をスキップ")
+    parser.add_argument("--affiliate-series", choices=("ai_updates","experiment","methodology_fallback"))
     parser.add_argument("--affiliate-slot",type=int,default=0,help="JST weekday number; 2/5 only")
     parser.add_argument("--max-sections", type=int, default=5, help="セクション画像の最大枚数")
     args = parser.parse_args()
@@ -1045,7 +1046,7 @@ def main():
     slot = 0 if args.no_affiliate else args.affiliate_slot
     decision, offer=decide(read_catalog(Path(CONFIG_PATH)),
                            read_proposal(Path(SELECTED_AFFILIATES_PATH)),
-                           args.title, body, slot)
+                           args.title, body, slot, series=args.affiliate_series)
     affiliate_block=build_affiliate_block(offer,include_disclosure=True) if offer else ""
     footer_images=[]
     print(f"[affiliate] {decision['reason']}")
