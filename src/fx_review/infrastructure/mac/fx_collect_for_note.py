@@ -2,7 +2,7 @@
 """Collect dated evidence, atomically publish only to the note journal."""
 import argparse,datetime as d,hashlib,json,os,pathlib,re,stat,subprocess,sys,tempfile
 import fx_daily_evidence as collector
-from note_feedback import load
+from local_json import load
 JST=d.timezone(d.timedelta(hours=9))
 TRIAL_BASENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(?:txt|md|log|artifact)")
 PRIVATE_TEXT = re.compile(r"https?://|/(?:home|Users|tmp|etc)/|api[_-]?key|secret|口座残高|認証情報|注文ID|建玉ID|-----BEGIN|bearer\s|(?<![0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])", re.I)

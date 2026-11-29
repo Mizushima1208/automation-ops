@@ -12,7 +12,7 @@ import re
 from urllib.parse import urlsplit
 
 JST = timezone(timedelta(hours=9))
-SCHEMA = 'note-affiliate-import-v1'
+from ...domain.note_metrics import AFFILIATE_IMPORT_SCHEMA as SCHEMA
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10000
 NUMBERS = ('impressions', 'clicks', 'conversions', 'approvedConversions', 'rejectedConversions', 'cancelledConversions', 'accruedRevenue', 'revenue')

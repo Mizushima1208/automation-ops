@@ -35,7 +35,7 @@ class OnionArchitecture(unittest.TestCase):
             'src.monitoring.application.schedule_defaults',
             'src.monitoring.application.ports',
             'src.monitoring.domain.status',
-            'src.fx_diary.domain',
+            'src.fx_review.domain.diary',
         }
         files = sorted((SRC / 'monitoring/application').glob('*.py'))
         self.assertIn(SRC / 'monitoring/application/review.py', files)

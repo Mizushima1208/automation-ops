@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 R="$(cd -- "$(dirname -- "$0")/../src/note" && pwd)"
+SRC="$(cd -- "$R/.." && pwd)"
 W="$(mktemp -d /tmp/note-feedback-fixture.XXXXXX)"
 trap 'rm -rf -- "$W"' EXIT
 export HOME="$W/home"
@@ -61,7 +62,7 @@ test "$rc" = 3
 receipt="$T/reports/note-publications/$D-education.json"
 test -f "$receipt"
 # Synthetic stats and simulated receipt enter the same weekly join as the Mac routine.
-bash "$R/application/weekly_feedback.sh" --current "$F/current.json" --previous "$F/previous.json" > "$F/weekly.json"
+bash "$SRC/content_improvement/application/review.sh" note-weekly --current "$F/current.json" --previous "$F/previous.json" > "$F/weekly.json"
 python3 - "$F/weekly.json" <<'PY'
 import json,sys
 a=json.load(open(sys.argv[1]))['articles'][0]
@@ -73,7 +74,7 @@ mv "$T/reports/note-articles" "$T/reports/fixture-prior-articles"
 /bin/bash "$S" --feedback-fixture
 grep -q skipped_insufficient_evidence "$T/reports/note-feedback/health/$D.json"
 test ! -e "$A/article.json"
-/bin/bash "$R/application/collect_diary.sh" > "$F/diary-preview.json"
+/bin/bash "$SRC/fx_review/application/collect_diary.sh" > "$F/diary-preview.json"
 test -s "$F/diary-preview.json"
 test -z "$(find "$T/reports/fx-daily-diary" -type f -print -quit)"
 echo 'PASS: journal → actual prompt → manifest → weekly metrics; no publish or replay'

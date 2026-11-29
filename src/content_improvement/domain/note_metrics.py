@@ -1,12 +1,9 @@
-"""Offline weekly note snapshot/manifest join. No network or writes."""
-import argparse
-import json
+"""Join article metrics and attributable affiliate evidence without I/O."""
 import re
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import urlsplit
-import note_affiliate_import as affiliate_import
 
+AFFILIATE_IMPORT_SCHEMA = 'note-affiliate-import-v1'
 METRICS = ('read_count','like_count','comment_count')
 KEY = re.compile(r'n[0-9a-z]+')
 def note_key(url):
@@ -85,7 +82,7 @@ def build(current,previous=None,manifest=None,affiliate=None):
     for key in conflicts:
         placements.pop(key,None)
     article_rows,placement_rows,aggregate_rows,unattributed = {},{},[],[]
-    imported = isinstance(affiliate,dict) and affiliate.get('schema') == affiliate_import.SCHEMA
+    imported = isinstance(affiliate,dict) and affiliate.get('schema') == AFFILIATE_IMPORT_SCHEMA
     for source in records(affiliate,'rows'):
         row = {k:source[k] for k in ('provider','periodStart','periodEnd','impressions','clicks','conversions','approvedConversions','rejectedConversions','cancelledConversions','accruedRevenue','revenue','currency','campaign','adKey','dateBasis','periodEndInclusive','sourceCapturedAt','linkType') if k in source}
         scope = source.get('scope')
@@ -139,54 +136,3 @@ def build(current,previous=None,manifest=None,affiliate=None):
             'affiliateSourceScopes':affiliate.get('sourceScopes',[]) if isinstance(affiliate,dict) else [],
             'affiliateNotes':{'notNotePv':True,'doNotSumAcrossOverlappingPeriodsOrScopes':True,'missingIsNotZero':True},
             'affiliatePlacementRows':placement_rows,'affiliateAggregateRows':aggregate_rows,'affiliateUnattributedRows':unattributed}
-
-def manifests(articles_root, receipts_root):
-    if not articles_root or not receipts_root:
-        return []
-    articles_root,receipts_root=Path(articles_root).resolve(),Path(receipts_root).resolve()
-    found=[]
-    for path in sorted(articles_root.glob('*/manifest.json')):
-        if not path.resolve().is_relative_to(articles_root):
-            continue
-        try:
-            manifest=load(path)
-            receipt_path=Path(manifest['receiptPath'])
-            if not receipt_path.is_absolute():
-                receipt_path=receipts_root/receipt_path
-            receipt_path=receipt_path.resolve()
-            if not receipt_path.is_relative_to(receipts_root):
-                continue
-            receipt=load(receipt_path)
-            if receipt.get('status') != 'published' or not manifest.get('title') or receipt.get('title') != manifest['title']:
-                continue
-            key=note_key(receipt.get('url'))
-            if not key or receipt.get('noteKey') != key:
-                continue
-            found.append({**manifest,'articleUrl':receipt['url'],'noteKey':key,'_receiptVerifiedByJoin':True})
-        except (ValueError,TypeError,KeyError,AttributeError,OSError):
-            continue
-    return found
-
-def load(path):
-    if not path:
-        return None
-    raw = Path(path).read_text(encoding='utf-8-sig')
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        return [json.loads(line) for line in raw.splitlines() if line.strip()]
-
-if __name__ == '__main__':
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--current',required=True)
-    for flag in ('previous','manifest','affiliate'):
-        p.add_argument('--'+flag)
-    p.add_argument('--articles-root')
-    p.add_argument('--receipts-root')
-    affiliate_import.cli_args(p,include_path=False)
-    a=p.parse_args()
-    try:
-        result=build(load(a.current),load(a.previous),[{k:v for k,v in row.items() if k!='_receiptVerifiedByJoin'} for row in records(load(a.manifest),'articles')]+manifests(a.articles_root,a.receipts_root),affiliate_import.read_file(a.affiliate,**affiliate_import.options(a)) if a.affiliate else None)
-    except (ValueError,KeyError,OSError) as e:
-        p.error(str(e))
-    print(json.dumps(result,ensure_ascii=False,indent=2))
