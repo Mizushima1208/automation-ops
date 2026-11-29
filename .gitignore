@@ -13,3 +13,16 @@ dots-config-snapshot.json
 node_modules/
 .note-mcp-state.json
 *.error.png
+
+# Public repo: only the explicit layout docs are tracked.
+# Ignore runtime data and secrets at any depth.
+/data/*
+!/data/README.md
+!/data/in/
+!/data/out/
+/data/in/*
+!/data/in/README.md
+/data/out/*
+!/data/out/README.md
+/secret/*
+!/secret/README.md
