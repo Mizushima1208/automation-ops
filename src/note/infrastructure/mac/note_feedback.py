@@ -225,6 +225,7 @@ def manifest(a):
         "articleUrl":None, "createdAt":iso(),"publicationState":"prepared","receiptPath":str(a.receipt),
         "articlePayloadSha256":hash_file(a.article),"writerPromptSha256":a.prompt_hash,
         "qualityPromptSha256":a.quality_hash or None,
+        "articleFormat":a.format or None,"articleFormatSha256":a.format_hash or None,
         "evidenceIds":raw,"evidence":[{"id":i,**j["eligible"][i]} for i in raw],
         "hypothesisId":j["hypothesis"]["id"],"hypothesis":j["hypothesis"],"adKey":adkey,"adPresent":bool(adkey),"adSelectionReason":decision["reason"],
         "adFitReason":decision["fitReason"],"adCtaVersion":decision["ctaVersion"],
@@ -289,7 +290,7 @@ def main():
     x.add_argument("--affiliate-policy",type=P,required=True)
     x.add_argument("--source-body",type=P,required=True)
     x.add_argument("--affiliate-slot",type=int,required=True)
-    for n in ("prompt-hash","quality-hash"): x.add_argument("--"+n,default="")
+    for n in ("prompt-hash","quality-hash","format","format-hash"): x.add_argument("--"+n,default="")
     x=sub.add_parser("mark"); x.add_argument("path",type=P);x.add_argument("date");x.add_argument("state");x.add_argument("--series",choices=("ai_updates","experiment"))
     x=sub.add_parser("claim"); x.add_argument("path",type=P);x.add_argument("date");x.add_argument("article",type=P);x.add_argument("receipt",type=P)
     x=sub.add_parser("titles"); x.add_argument("path",type=P)

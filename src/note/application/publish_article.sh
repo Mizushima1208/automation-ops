@@ -154,29 +154,16 @@ cd "$NOTE_ROOT" || exit 1
 else
     cp "$HOME/fixture/note_existing_posts.json" "$NOTE_WORK/note_existing_posts.json" || exit 1
 fi
-# Two editorial series. The artifact keys education/progress are kept for
-# the existing receipt, health, and weekly readers.
+# Editorial templates are versioned text, not executable shell.
 case "$SERIES" in
-    ai_updates)
-        PROMPT="noteの記事本文のみを生成する。
-
-シリーズ: AIの公式アップデートをFX自動売買の運用に生かす
-Devin・ChatGPT（Codexを含む）・Claudeのうち、この入力に公式資料と発表日があるものだけを扱う。3製品を毎回無理に揃えない。
-公式に何が変わったか → FXシステムのどの作業に使えるか → 売買に接続しない再現・評価手順 → 制約、の順で書く。
-用途は例として監視、障害切り分け、検証・テスト、レビュー、文書化など。外部発表と自分の未検証の応用案は明確に分ける。
-実際に導入・売買した、利益改善が確認された、誰でも今すぐ利用できると根拠なく書かない。更新の要約だけにせず、半年後にも使える手順や判断基準を一つ残す。
-公式リンクは後段で追加するので本文にURLを出さない。"
-        ;;
-    experiment)
-        PROMPT="noteの記事本文のみを生成する。
-
-シリーズ: 自動売買の試行錯誤・検証記録
-保存済みの試行一件を選ぶ。仮説 → 実際に試したこと → 確認できた結果と限界 → 次に試すこと、の順で書く。
-仮説が記録されていなければ、後から考えた動機は事実にせず不明とする。失敗や保留も結論になり得る。
-単なる週間損益・相場報告は扱わない。隔離試験と本番運用を分け、未反映はそのまま明示する。"
-        ;;
+    ai_updates) PRIMARY_FORMAT=ai_updates.md;;
+    experiment) PRIMARY_FORMAT=fx_experiment.md;;
     *) exit 2;;
 esac
+FALLBACK_FORMAT=methodology_fallback.md
+TEMPLATE_DIR="$CODE_ROOT/templates"
+[ -s "$TEMPLATE_DIR/$PRIMARY_FORMAT" ] && [ -s "$TEMPLATE_DIR/$FALLBACK_FORMAT" ] || exit 1
+PROMPT=$(/bin/cat "$TEMPLATE_DIR/$PRIMARY_FORMAT") || exit 1
 PROMPT="$PROMPT
 
 【この実行での最優先事項】
@@ -215,13 +202,7 @@ EXCLUDED="$NOTE_WORK/note_excluded_evidence_ids.txt"
 : > "$EXCLUDED" || exit 1
 FACTS=$(/usr/bin/python3 "$FB" titles "$NOTE_WORK/note_existing_posts.json" 2>> "$LOG") || { STATE=skipped_title_unverified; exit 1; }
 BASE_PROMPT="$PROMPT"
-FALLBACK_PROMPT='noteの記事本文だけを生成する。シリーズ: 自動売買の方法論（補欠題材）。
-入力の未掲載候補から一つを選び、読者の課題、再現できる手順、架空の例、限界を順に書く。
-実例・運用結果・機能更新を創作しない。数字は架空例と明示し、売買の推奨や利益の見通しは書かない。
-同じ論点の過去記事がある場合は別の候補を使う。題名を言い換えるだけは不可。
-文章の出力だけ。ツール・ネットワーク・投稿操作は行わない。口座や認証情報を書かない。
-JSON形式は {"markdown":"# タイトル\n\n本文","evidenceIds":["使った方法論のID"],"adKey":null}。
-書けない場合は {"markdown":"NOTE_SKIP","evidenceIds":[],"adKey":null}。'
+FALLBACK_PROMPT=$(/bin/cat "$TEMPLATE_DIR/$FALLBACK_FORMAT") || exit 1
 accepted=0
 mode=primary
 for round in 1 2 3 4; do
@@ -237,7 +218,13 @@ for round in 1 2 3 4; do
         continue
     fi
     [ "$COLLECT_RC" = 0 ] || exit 1
-    if [ "$mode" = fallback ]; then PROMPT="$FALLBACK_PROMPT"; else PROMPT="$BASE_PROMPT"; fi
+    if [ "$mode" = fallback ]; then
+        FORMAT="$FALLBACK_FORMAT"; PROMPT="$FALLBACK_PROMPT"
+    else
+        FORMAT="$PRIMARY_FORMAT"; PROMPT="$BASE_PROMPT"
+    fi
+    FORMAT_HASH=$(/usr/bin/shasum -a 256 "$TEMPLATE_DIR/$FORMAT") || exit 1
+    FORMAT_HASH=${FORMAT_HASH%% *}
     PROMPT="$PROMPT
 
 根拠IDが前回の候補と同じ、または過去記事と論点が同じなら、別の題材を選ぶ。
@@ -296,7 +283,7 @@ else
     bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
 fi
 STATE=manifest_preflight_failed
-/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --source-body "$BODY_FILE" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1
+/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --source-body "$BODY_FILE" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1
 if [ "$FIXTURE" = --feedback-fixture ] || [ "${NOTE_PREPARE_ONLY:-0}" = 1 ] || [ "${NOTE_RUN_MODE:-}" != publish ]; then STATE=prepared_no_publish; exit 0; fi
 STATE=publication_unknown
 /usr/bin/python3 "$FB" claim "$ATTEMPT" "$TODAY" "$OUT_DIR/article.json" "$RECEIPT" >> "$LOG" 2>&1 || exit 3

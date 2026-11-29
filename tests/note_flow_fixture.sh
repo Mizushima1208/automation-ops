@@ -41,16 +41,18 @@ if ! /bin/bash "$S" --feedback-fixture; then cat "$T/logs/"*.log; exit 1; fi
 A="$T/reports/note-articles/$D-progress"
 test -s "$A/manifest.json"
 test ! -d "$T/reports/note-publications"
-python3 - "$A/manifest.json" "$F/actual-writer-prompt.txt" "$F" <<'PY'
+python3 - "$A/manifest.json" "$F/actual-writer-prompt.txt" "$F" "$R/templates/fx_experiment.md" <<'PY'
 from pathlib import Path
 import json
 import hashlib
 import sys
-manifest, prompt, fixture = map(Path, sys.argv[1:])
+manifest, prompt, fixture, template = map(Path, sys.argv[1:])
 m=json.loads(manifest.read_text())
 assert not m["adPresent"] and m["adKey"] is None and m["hypothesisId"]=="fixture-one" and m["editorialSeries"]=="experiment"
 assert m["evidence"][0]["finding"]["source"]=="fixture"
 assert m["writerPromptSha256"]==hashlib.sha256(prompt.read_bytes()).hexdigest()
+assert m["articleFormat"]==template.name and m["articleFormatSha256"]==hashlib.sha256(template.read_bytes()).hexdigest()
+assert template.read_text().strip() in prompt.read_text()
 receipt=Path(m['receiptPath']); receipt.parent.mkdir()
 receipt.write_text(json.dumps({'status':'published','title':m['title'],'noteKey':'nfixture1234',
     'url':'https://note.com/example/n/nfixture1234'}))
@@ -85,6 +87,7 @@ PY2
 /bin/bash "$S" --feedback-fixture
 grep -q 'prepared_no_publish' "$T/reports/note-feedback/health/$D.json"
 grep -q '"editorialMode": "methodology_fallback"' "$A/manifest.json"
+grep -q '"articleFormat": "methodology_fallback.md"' "$A/manifest.json"
 grep -q '例は架空' "$A/article.json"
 rm -- "$F/note_writer_result_3.json"
 /bin/bash "$SRC/fx_review/application/collect_diary.sh" > "$F/diary-preview.json"
@@ -114,6 +117,7 @@ PY
 NOTE_FIXTURE_DATE=2026-11-30 /bin/bash "$S" --feedback-fixture
 A="$T/reports/note-articles/2026-11-30-education"
 grep -q '"editorialSeries": "ai_updates"' "$A/manifest.json"
+grep -q '"articleFormat": "ai_updates.md"' "$A/manifest.json"
 grep -q '## 公式資料' "$A/article.json"
 grep -q 'https://docs.devin.ai/release-notes/overview#fixture' "$A/article.json"
 ! grep -q 'example.com/fake' "$A/manifest.json"
