@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { assertPublishedHeadings } from './editor-body.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -88,6 +89,10 @@ export async function reconcilePublication({store, config, username, fetcher=fet
             return unknown('public_metadata_mismatch');
         const lead = config.body.split('\n').find(line => line.length >= 30 && !/^[#*\[|>]/.test(line));
         if (lead && !(d.body || '').includes(lead.slice(0,30))) return unknown('public_body_mismatch');
+        if (config.verify_section_headings === true) {
+            try { assertPublishedHeadings(config.body, d.body || ''); }
+            catch { return unknown('public_section_headings_mismatch'); }
+        }
         const coverExpected = Boolean(config.eyecatch_image || config.images?.[0]);
         if (coverExpected && !d.eyecatch) return unknown('public_cover_missing');
         if (/\[IMG:\d+\]/.test(d.body || '')) return unknown('unresolved_image_markers');

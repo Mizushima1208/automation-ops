@@ -29,3 +29,21 @@ test('browser publisher receipt reserves one attempt and never retries after amb
     fs.rmSync(root, {recursive: true, force: true});
   }
 });
+
+test('publication receipt requires real public headings for opted-in articles', async () => {
+  const config = {title: 'fixture', body: '## First\nText\n\n## <Second & final>\nMore', verify_section_headings: true};
+  const metadata = {status:'published', name:config.title, user:{urlname:'example'}, price:0};
+  const writes = [];
+  const get = body => reconcilePublication({
+    store:{read:() => ({noteKey:'nfixture01',status:'submitting'}), write: value => writes.push(value)},
+    config, username:'example', fetcher: async url => ({
+      ok:true, json: async () => ({data:{...metadata,body}})
+    }),
+  });
+  const bad = await get('<h2>First</h2><p>## &lt;Second &amp; final&gt;</p>');
+  assert.equal(bad.reason, 'public_section_headings_mismatch');
+  assert.equal(writes.length, 0);
+  const good = await get('<h2 id="heading">First</h2><p>Text</p><h2>&lt;Second &amp; final&gt;</h2><p>More</p>');
+  assert.equal(good.ok, true);
+  assert.equal(writes.length, 1);
+});

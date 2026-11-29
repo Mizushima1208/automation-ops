@@ -278,6 +278,7 @@ def manifest(a):
     instagram_url="https://www.instagram.com/fx_auto_trade_ponchan/"
     article["body"] += "\n\n## Instagramでも発信しています\n\nFX自動売買の相場の振り返りや運用記録を、短い動画で紹介しています。\n" + instagram_url
     article["required_editor_links"]=expected+[instagram_url]
+    article["verify_section_headings"]=True
     article["receipt_path"]=str(a.receipt)
     article["publication_slot"]=j["date"]
     save(a.article,article)

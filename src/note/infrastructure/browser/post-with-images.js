@@ -15,6 +15,7 @@
  *
  * 旧format互換: images[] はある場合、images[0]=eyecatch, images[1:]=section_images として扱う
  */
+import { assertEditorHeadings, renderTextBlock, splitBodyImages } from './editor-body.js';
 import { loadPublicationReceipt, reconcilePublication } from './publication-receipt.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,90 +54,39 @@ async function pasteImage(page, imgPath) {
 }
 
 /**
- * テキストを段落構造を保ってタイプする。
- * - \n\n (空行) → Enter で新段落
- * - \n (単一) → Shift+Enter で行内改行
- * ProseMirror は keyboard.type の \n を区切りに変換しないため、明示キープレスが必要。
+ * Paste explicit block HTML. Simulated typing lets note's Markdown shortcuts
+ * interpret only some headings, and Enter can stay inside a pasted paragraph.
  */
-async function typeLineWithRequiredLinks(page, line, requiredLinks) {
-  const escape = text => text.replace(/[&<>"']/g, c => ({
-    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
-  })[c]);
-  const hits = requiredLinks.filter(url => line.includes(url));
-  if (!hits.length) {
-    await page.keyboard.type(line, { delay: 1 });
-    return;
-  }
-  const positions = hits.map(url => ({url, at: line.indexOf(url)})).sort((a,b)=>a.at-b.at);
-  let offset = 0;
-  let html = '';
-  for (const {url,at} of positions) {
-    html += escape(line.slice(offset,at)) + '<a href="' + escape(url) + '">' + escape(url) + '</a>';
-    offset = at + url.length;
-  }
-  html += escape(line.slice(offset));
-  await page.evaluate(({html,line}) => {
-    const data = new DataTransfer();
-    data.setData('text/html', '<p>' + html + '</p>');
-    data.setData('text/plain', line);
+async function pasteBodyText(page, html, plainText) {
+  await page.evaluate(({html, plainText}) => {
     const editor = document.querySelector('[contenteditable="true"][role="textbox"], .ProseMirror');
     if (!editor) throw new Error('Note editor not found');
-    editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
-  }, {html,line});
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', html);
+    clipboardData.setData('text/plain', plainText);
+    editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+  }, {html, plainText});
 }
-async function typeTextWithParagraphs(page, text, requiredLinks) {
-  // 先頭末尾の余計な改行は段落数として数えない
-  const trimmed = text.replace(/^\n+/, '').replace(/\n+$/, '');
-  if (!trimmed) return;
-  const paragraphs = trimmed.split(/\n{2,}/);
-  for (let p = 0; p < paragraphs.length; p++) {
-    const para = paragraphs[p];
-    const lines = para.split('\n');
-    for (let l = 0; l < lines.length; l++) {
-      if (lines[l]) {
-        await typeLineWithRequiredLinks(page, lines[l], requiredLinks);
-      }
-      if (l < lines.length - 1) {
-        // 段落内の単一改行 → 行内改行(<br>)
-        await page.keyboard.down('Shift');
-        await page.keyboard.press('Enter');
-        await page.keyboard.up('Shift');
-      }
-    }
-    if (p < paragraphs.length - 1) {
-      // 段落区切り → 新段落
+
+async function typeBodyWithInlineImages(page, body, sectionImages, requiredLinks) {
+  const parts = splitBodyImages(body);
+  const headings = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) {
+      const {html, headings: blockHeadings} = renderTextBlock(parts[i], requiredLinks);
+      if (html) await pasteBodyText(page, html, parts[i].trim());
+      headings.push(...blockHeadings);
+      // Ensure that the next image is a separate block.
+      if (html && i < parts.length - 1) await page.keyboard.press('Enter');
+    } else {
+      const imgIdx = Number(parts[i]);
+      if (!sectionImages[imgIdx]) throw new Error(`Missing section image ${imgIdx}`);
+      console.log(`[note] inline image ${imgIdx + 1}/${sectionImages.length}: ${sectionImages[imgIdx]}`);
+      await pasteImage(page, sectionImages[imgIdx]);
       await page.keyboard.press('Enter');
     }
   }
-}
-
-/**
- * 本文を [IMG:N] マーカーで分割し、テキスト→画像→テキスト の順でタイプ&ペースト
- */
-async function typeBodyWithInlineImages(page, body, sectionImages, requiredLinks) {
-  const parts = body.split(/\[IMG:(\d+)\]/);
-  // parts = [text0, "0", text1, "1", text2, ...]
-  for (let i = 0; i < parts.length; i++) {
-    if (i % 2 === 0) {
-      // テキストブロック (段落構造を保ってタイプ)
-      if (parts[i]) {
-        await typeTextWithParagraphs(page, parts[i], requiredLinks);
-      }
-    } else {
-      // [IMG:N] マーカー
-      const imgIdx = parseInt(parts[i], 10);
-      if (!sectionImages[imgIdx]) throw new Error(`Missing section image ${imgIdx}`);
-      if (sectionImages[imgIdx]) {
-        // テキスト終端後の改行を確保
-        await page.keyboard.press('Enter');
-        console.log(`[note] inline image ${imgIdx + 1}/${sectionImages.length}: ${sectionImages[imgIdx]}`);
-        await pasteImage(page, sectionImages[imgIdx]);
-        await page.keyboard.press('Enter');
-        await page.waitForTimeout(800);
-      }
-    }
-  }
-  await page.waitForTimeout(2000);
+  return headings;
 }
 
 async function main() {
@@ -290,7 +240,8 @@ async function main() {
     if (!Array.isArray(requiredLinks) || requiredLinks.length > 2 ||
         requiredLinks.some(u => typeof u !== 'string' || !u.startsWith('https://') || !body.includes(u)))
       throw new Error('Invalid required publication links');
-    await typeBodyWithInlineImages(page, body, section_images, requiredLinks);
+    const headings = await typeBodyWithInlineImages(page, body, section_images, requiredLinks);
+    assertEditorHeadings(headings, await bodyLocator.locator('h2, h3').allTextContents());
     if (requiredLinks.length) {
       const hrefs = await bodyLocator.locator('a[href]').evaluateAll(anchors => anchors.map(a => a.getAttribute('href')));
       if (requiredLinks.some(url => hrefs.filter(href => href === url).length !== 1))
