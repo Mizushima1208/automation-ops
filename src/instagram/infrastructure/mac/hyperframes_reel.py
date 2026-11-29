@@ -18,6 +18,8 @@ import wave
 
 NEMO_UUID = "208cf94d-43d2-4cf5-abc0-9783cac36d29"
 FPS = 30
+NARRATION_SPEED = .85
+SCENE_PADDING_SECONDS = .8
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -67,7 +69,7 @@ def synthesize(port, voice, voice_lines, assets):
     for idx,text in enumerate(voice_lines,1):
         params=urlencode({"text":spoken_japanese(text),"speaker":voice})
         query=json.loads(request(port,"/audio_query?"+params,b""))
-        query.update(speedScale=1.05,outputStereo=False,prePhonemeLength=.12,postPhonemeLength=.25)
+        query.update(speedScale=NARRATION_SPEED,outputStereo=False,prePhonemeLength=.12,postPhonemeLength=.25)
         audio=request(port,"/synthesis?"+urlencode({"speaker":voice}),json.dumps(query).encode())
         wav=assets/f"voice-{idx}.wav"
         wav.write_bytes(audio)
@@ -88,7 +90,7 @@ def build_html(cards, durations, demo=False):
 <div><b>✓</b><span>09:00</span></div><div class="missing"><b>?</b><span>09:01</span></div><div><b>✓</b><span>09:02</span></div>
 </div>""" if demo else ""
     for n,((title,sub,narration),voice_seconds) in enumerate(zip(cards,durations),1):
-        frames=max(105,math.ceil((voice_seconds+.48)*FPS))
+        frames=max(105,math.ceil((voice_seconds+SCENE_PADDING_SECONDS)*FPS))
         duration=frames/FPS
         offset=start/FPS
         scene=f"scene-{n}"
@@ -160,7 +162,7 @@ def main():
          "--workers","2","--strict","--no-best-effort","--output",str(a.output.resolve())]
     subprocess.run(cmd,check=True,timeout=240,env={**os.environ,"HYPERFRAMES_NO_TELEMETRY":"1"})
     manifest={"title":"HyperFrames / VOICEVOX Nemo", "engine":name,"voiceStyleId":a.voice,
-              "voiceStyle":style,"credit":"VOICEVOX Nemo","size":[1080,1920],"fps":FPS,"scenes":cuts}
+              "voiceStyle":style,"narrationSpeed":NARRATION_SPEED,"scenePaddingSeconds":SCENE_PADDING_SECONDS,"credit":"VOICEVOX Nemo","size":[1080,1920],"fps":FPS,"scenes":cuts}
     (project/"reel-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
     return 0
 

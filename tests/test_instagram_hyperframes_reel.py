@@ -23,7 +23,7 @@ class TestHyperFramesReel(unittest.TestCase):
         self.assertEqual(html.count('<audio id='),3)
         self.assertEqual(reel.spoken_japanese("09:01の欠損"),"9時1分の欠損")
         for i,cut in enumerate(cuts):
-            self.assertGreater(cut["durationSeconds"],cut["narrationSeconds"]+.15)
+            self.assertGreater(cut["durationSeconds"],cut["narrationSeconds"]+.75)
             if i:
                 self.assertAlmostEqual(cuts[i-1]["startSeconds"]+cuts[i-1]["durationSeconds"],cut["startSeconds"])
 
