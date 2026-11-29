@@ -251,6 +251,25 @@ def manifest(a):
     decision,offer=policy.decide_rotated(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate) if a.affiliate_slot else None)
     if article.get("affiliate_selection")!=decision:raise ValueError("generator policy decision mismatch")
     if not ai_choice_ok(j,raw):raise ValueError("AI release priority or spotlight scope mismatch")
+    editorial=None
+    if a.editorial is not None:
+        editorial=load(a.editorial)
+        if (j.get("editorialSeries")!="ai_updates" or editorial["schema"]!="note-ai-editorial-v1"
+            or raw != [editorial["topicId"]] or editorial["webSearchCount"]<1
+            or not all(editorial["checks"].get(k) is True for k in ("evidence","story","specificity","safety"))):
+            raise ValueError("missing or unrelated editorial review")
+        if not a.reviewed_draft or hash_file(a.reviewed_draft)!=editorial["finalSha256"]:
+            raise ValueError("reviewed draft integrity mismatch")
+        reviewed_title, _, reviewed_body=a.reviewed_draft.read_text(encoding="utf-8").partition("\n")
+        normalized=lambda value: re.sub(r"\s+", " ", value).strip()
+        if (reviewed_title.removeprefix("# ").strip()!=title or
+            not normalized(re.sub(r"\[IMG:\d+\]", "", body)).startswith(normalized(reviewed_body))):
+            raise ValueError("reviewed article differs from rendered output")
+        refs=editorial["cited"]
+        rows=editorial["research"]["sources"]
+        actual=sorted({int(v) for v in re.findall(r'\[(\d+)\]',body)})
+        if refs!=actual or len(refs)<2 or min(refs)<1 or max(refs)>len(rows):
+            raise ValueError("editorial citations do not match rendered article")
     adkey=decision["selectedKey"]
     expected=[offer["urls"][0]["url"]] if offer else []
     if HTTPS.findall(body)!=expected:raise ValueError("unexpected or missing affiliate link")
@@ -261,7 +280,7 @@ def manifest(a):
         if not body.startswith(disclosure): article["body"]=disclosure+"\n\n"+body
     if j.get("editorialMode") == "methodology_fallback":
         article["body"]="※この記事は解説用の方法論です。例は架空で、実際の取引・検証結果ではありません。\n\n"+article["body"]
-    elif j.get("editorialSeries") == "ai_updates":
+    elif j.get("editorialSeries") == "ai_updates" and not editorial:
         official=[]
         spotlight=[]
         for item in raw:
@@ -275,6 +294,12 @@ def manifest(a):
             else:raise ValueError("AI source not allowed")
         if official:article["body"] += "\n\n## 公式資料\n" + "\n".join("- "+url for url in official)
         if spotlight:article["body"] += "\n\n## 参考にした技術記事\n" + "\n".join("- "+url for url in spotlight)
+    if editorial:
+        article["body"] += "\n\n## 参照した一次資料"
+        for n in editorial["cited"]:
+            row=editorial["research"]["sources"][n-1]
+            label=re.sub(r"[\r\n<>]", " ", row["title"])
+            article["body"] += f"\n\n[{n}] {label}\n{row['url']}"
     instagram_url="https://www.instagram.com/fx_auto_trade_ponchan/"
     article["body"] += "\n\n## Instagramでも発信しています\n\nFX自動売買の相場の振り返りや運用記録を、短い動画で紹介しています。\n" + instagram_url
     article["required_editor_links"]=expected+[instagram_url]
@@ -286,6 +311,9 @@ def manifest(a):
         "articleUrl":None, "createdAt":iso(),"publicationState":"prepared","receiptPath":str(a.receipt),
         "articlePayloadSha256":hash_file(a.article),"writerPromptSha256":a.prompt_hash,
         "qualityPromptSha256":a.quality_hash or None,
+        **({"editorialReview":{k:editorial[k] for k in ("topicId","at","webSearchCount","checks","changes","draftSha256","finalSha256","cited")},
+            "editorialStagePromptSha256":editorial.get("promptSha256"),
+            "editorialSources":[{k:r[k] for k in ("url","title","checkedAt","excerptSha256")} for r in editorial["research"]["sources"]]} if editorial else {}),
         "articleFormat":a.format or None,"articleFormatSha256":a.format_hash or None,
         "evidenceIds":raw,"evidence":[{"id":i,**j["eligible"][i]} for i in raw],
         "hypothesisId":j["hypothesis"]["id"],"hypothesis":j["hypothesis"],"adKey":adkey,"adPresent":bool(adkey),"adSelectionReason":decision["reason"],
@@ -349,6 +377,7 @@ def main():
     x.add_argument("--date",required=True);x.add_argument("--theme",required=True);x.add_argument("--series",choices=("ai_updates","experiment"));x.add_argument("--ai-dir",type=P);x.add_argument("--articles-root",type=P);x.add_argument("--fallback",action="store_true");x.add_argument("--excluded",type=P)
     x=sub.add_parser("manifest")
     for n in ("article","context","selection","affiliate","catalog","receipt","output"): x.add_argument("--"+n,type=P,required=True)
+    x.add_argument("--editorial",type=P); x.add_argument("--reviewed-draft",type=P)
     x.add_argument("--affiliate-policy",type=P,required=True)
     x.add_argument("--affiliate-slot",type=int,required=True)
     for n in ("prompt-hash","quality-hash","format","format-hash"): x.add_argument("--"+n,default="")

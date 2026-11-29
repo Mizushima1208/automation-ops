@@ -197,8 +197,11 @@ AFFILIATE_FILE="$NOTE_WORK/note_affiliates.txt"
 SELECTION="$NOTE_WORK/note_story_selection.json"
 CONTEXT="$NOTE_WORK/note_feedback_input.json"
 EXCLUDED="$NOTE_WORK/note_excluded_evidence_ids.txt"
+EDITORIAL="$NOTE_WORK/note_ai_editorial.json"
+TITLES="$NOTE_WORK/note_editorial_public_titles.json"
 : > "$EXCLUDED" || exit 1
 FACTS=$(/usr/bin/python3 "$FB" titles "$NOTE_WORK/note_existing_posts.json" 2>> "$LOG") || { STATE=skipped_title_unverified; exit 1; }
+printf '%s\n' "$FACTS" > "$TITLES" || exit 1
 BASE_PROMPT="$PROMPT"
 FALLBACK_PROMPT=$(/bin/cat "$TEMPLATE_DIR/$FALLBACK_FORMAT") || exit 1
 accepted=0
@@ -207,7 +210,7 @@ for round in 1 2 3 4; do
     if [ "$round" -ge 3 ]; then mode=fallback; fi
     collect_args=()
     if [ "$mode" = fallback ]; then collect_args+=(--fallback); fi
-    rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT" "$AFFILIATE_FILE"
+    rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT" "$AFFILIATE_FILE" "$EDITORIAL"
     MATERIAL=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_DIARY" --articles-root "$NOTE_REPORTS/note-articles" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "$NOTE_RELEASES" --out "$CONTEXT" --selection "$SELECTION" --excluded "$EXCLUDED" ${collect_args[@]+"${collect_args[@]}"} 2>> "$LOG")
     COLLECT_RC=$?
     if [ "$COLLECT_RC" = 3 ]; then
@@ -237,6 +240,13 @@ $FACTS"
         printf '%s' "$PROMPT" > "$HOME/fixture/actual-writer-prompt.txt"
         WRITER="$HOME/fixture/note_writer_result_$round.json"
         [ -f "$WRITER" ] || WRITER="$HOME/fixture/note_writer_result.json"
+    elif [ "$SERIES" = ai_updates ]; then
+        WRITER="$NOTE_WORK/note_writer_result.json"
+        rm -f "$WRITER"
+        STATE=editorial_research_failed
+        /usr/bin/python3 -B "$D/research_ai_article.py" --context "$CONTEXT" \
+            --template "$TEMPLATE_DIR/$FORMAT" --titles "$TITLES" --excluded "$EXCLUDED" \
+            --output "$WRITER" --audit "$EDITORIAL" >> "$LOG" 2>&1 || continue
     else
         WRITER="$NOTE_WORK/note_writer_result.json"
         bounded 650 "$HOME/.local/bin/automation-ai" -p "$PROMPT" --tools '' --model claude-sonnet-4-6 > "$WRITER" 2>> "$LOG" || continue
@@ -262,7 +272,7 @@ done
 if [ "$accepted" != 1 ]; then
     if [ "$STATE" = preflight_failed ]; then STATE=skipped_insufficient_evidence; fi
     echo "=== $(date) note-daily: no safe article after alternative-topic search ($STATE) ===" >> "$LOG"
-    [ "$STATE" != text_generation_failed ] || exit 1
+    [ "$STATE" != text_generation_failed ] && [ "$STATE" != editorial_research_failed ] || exit 1
     exit 0
 fi
 echo "=== $(date) note-daily: article selected, mode=$mode ===" >> "$LOG"
@@ -280,13 +290,18 @@ else
     bounded 90 "$HOME/.local/bin/ensure_comfyui.sh" >> "$LOG" 2>&1 || exit 1
     cd "$IMAGE_DIR" || exit 1
     IMAGE_OPTIONS=()
-    if [ "$mode" = fallback ]; then IMAGE_OPTIONS+=(--illustrative-only); fi
+    if [ "$mode" = fallback ] || [ "$SERIES" = ai_updates ]; then IMAGE_OPTIONS+=(--illustrative-only); fi
     AD_SERIES="$SERIES"
     if [ "$mode" = fallback ]; then AD_SERIES=methodology_fallback; fi
     bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --affiliate-series "$AD_SERIES" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
 fi
 STATE=manifest_preflight_failed
-/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1
+editorial_args=()
+if [ "$SERIES" = ai_updates ] && [ "$FIXTURE" != --feedback-fixture ]; then
+    [ -s "$EDITORIAL" ] || exit 1
+    editorial_args+=(--editorial "$EDITORIAL" --reviewed-draft "$BODY_FILE")
+fi
+/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --affiliate-slot "$DOW" ${editorial_args[@]+"${editorial_args[@]}"} >> "$LOG" 2>&1 || exit 1
 if [ "$FIXTURE" = --feedback-fixture ] || [ "${NOTE_PREPARE_ONLY:-0}" = 1 ] || [ "${NOTE_RUN_MODE:-}" != publish ]; then STATE=prepared_no_publish; exit 0; fi
 STATE=publication_unknown
 /usr/bin/python3 "$FB" claim "$ATTEMPT" "$TODAY" "$OUT_DIR/article.json" "$RECEIPT" >> "$LOG" 2>&1 || exit 3
