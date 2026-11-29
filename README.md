@@ -11,11 +11,25 @@ Mac・Dots・AWSにまたがる自動処理の運用監視を管理する。こ�
 | Mac共通監視 | このリポジトリを候補正本にする。稼働中はMacの `~/.local/bin` | 既存定刻枠後にプレビューで差分を比較してから入替え |
 | Macの定刻設定・Dots | LaunchAgentはMac、Dotsの定刻・通知・指示はサービス設定 | 個人情報を除いた雛形を版管理。稼働設定と照合し、二重登録しない |
 
+## 構成
+
+```
+src/
+  monitoring/     # 運用状況を収集・分類・表示するユースケース
+  note/           # 記事公開の証跡ルール
+  instagram/      # Reel・Storyの投稿証跡ルール
+  stock_review/   # レビュー・速報のSMTP受理証跡ルール
+  fx_diary/       # 日誌の対象枠・時刻の判定ルール
+tests/
+```
+
+依存は外から内へ。各機能の `domain.py` は入出力なし。`monitoring/application.py` はユースケースとポート、`infrastructure.py` はローカルファイル・OSの読み取り実装、`interface.py` が実装を選ぶCLI。各機能のアプリケーション層・アダプターは、本体コードを移す際に必要なものだけを追加する。現在の公開範囲は監視と証跡判定。投稿実行、送信、売買、実認証、顧客・口座・取引のデータは含まない。
+
 ## 確認
 
 ```sh
-python3 -B -m unittest -v
-bash -n automation_status.sh automation_report_email.sh
+python3 -B -m unittest discover -s tests -v
+bash -n automation_status.sh && bash -n automation_report_email.sh
 ```
 
 現在の稼働ファイルを差し替えずに候補版を読み取り確認するには `python3 -B automation_state.py --header` を使う。起動用シェルはインストール済みコードを参照するので、候補版の機能確認は先にテスト用HOMEで行う。メールは `PREVIEW=1` のみ。注文・記事公開・既存ジョブの再実行はこのテストの対象外。

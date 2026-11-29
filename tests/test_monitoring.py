@@ -1,6 +1,9 @@
-import datetime as dt,json,os,pathlib,subprocess,tempfile,unittest
-from automation_state import *
-HERE=pathlib.Path(__file__).resolve().parent
+import datetime as dt,json,os,pathlib,shutil,subprocess,tempfile,unittest
+from src.monitoring.application import review
+from src.monitoring.domain import cache_config, is_completed_run, old_route, when
+from src.monitoring.infrastructure import MacEvidence, System, ai_result, instagram_result, note_result, stock_result
+P = pathlib.Path
+HERE=pathlib.Path(__file__).resolve().parents[1]
 N=when(dt.date(2026,11,29),10,0)
 class Machine:
     process_known=True
@@ -42,7 +45,7 @@ class T(unittest.TestCase):
             data={'schema':'dots-config-snapshot-v1','checkedAt':N.isoformat(),'tasks':tasks}
             self.assertEqual(cache_config(data,'note',N,{'note':'test-note'})[0],'未確認')
             self.assertIsNone(is_completed_run(data,'note',N,N,{'note':'test-note'}))
-            self.assertTrue(review(self.home,Machine(),N,data,{'note':'test-note'}))
+            self.assertTrue(review(Machine(),MacEvidence(self.home,Machine()),N,data,{'note':'test-note'}))
     def test_run_needs_bound_task_and_consistent_slot(self):
         due=N-dt.timedelta(hours=1)
         run={'state':'failed','scheduledFor':due.isoformat(),'completedAt':N.isoformat()}
@@ -60,7 +63,7 @@ class T(unittest.TestCase):
         health=self.root/'reports/note-feedback/health/2026-11-29.json'
         self.put(health,{'schema':'note-daily-health-v1','date':'2026-11-29','state':'image_generation_failed','at':(due+dt.timedelta(minutes=3)).isoformat()})
         self.assertEqual(note_result(self.root,due,now)[0],'失敗')
-        rows=review(self.home,Machine(),now,None)
+        rows=review(Machine(),MacEvidence(self.home,Machine()),now,None)
         self.assertEqual(next(r[2] for r in rows if 'note記事投稿' in r[1]),'失敗')
         receipt=self.root/'reports/note-publications/2026-11-29-education.json'
         self.put(receipt,{'status':'published','url':'https://note.com/sandbox/n/nabc123','noteKey':'nabc123','title':'private','checkedAt':(due+dt.timedelta(minutes=4)).isoformat()})
@@ -106,6 +109,7 @@ class T(unittest.TestCase):
         br=self.home/'.local/bin';br.mkdir(parents=True)
         for n in ('automation_state.py','automation_report_email.sh'):
             (br/n).write_bytes((HERE/n).read_bytes())
+        shutil.copytree(HERE/'src',br/'src',ignore=shutil.ignore_patterns('__pycache__'))
         f=br/'send_alert_email.sh'
         f.write_text('#!/bin/bash\n/bin/touch "$HOME/SENT"\n');f.chmod(0o700)
         sub=subprocess.run(['/bin/bash',str(br/'automation_report_email.sh')],capture_output=True,text=True,
