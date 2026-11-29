@@ -12,8 +12,8 @@ export NOTE_STATS_AUTH_STATE="${NOTE_STATS_AUTH_STATE:-$HOME/.note-mcp-state.jso
 export NOTE_ENV_FILE="${NOTE_ENV_FILE:-$NOTE_ROOT/.env}"
 NODE="${NOTE_NODE:-node}"
 
-# note.com 投稿スクリプト（毎日21時 JST、公開条件を満たす場合のみ）
-# 曜日に応じてテーマを変えて記事を生成・画像付きで投稿
+# note.com 毎日21時 JST、検証記録とAI活用を交互に公開
+# 日付に応じてシリーズを固定し、根拠があるときだけ投稿
 # launchd から毎日21:00に呼ばれる
 
 # Same consumer for the normal generation prompt and the no-post verification.
@@ -64,12 +64,13 @@ if [ "$FIXTURE" = --feedback-fixture ]; then
     TODAY="${NOTE_FIXTURE_DATE:-2026-11-28}"
     DOW=$(/usr/bin/python3 -c 'import datetime,sys; print(datetime.date.fromisoformat(sys.argv[1]).isoweekday())' "$TODAY") || exit 2
 fi
-# Decide the route once, before any network, AI, or image work.
-case "$DOW" in
-    5) SERIES=methodology; THEME=education; FOCUS="基礎を実運用で使える手順にする";;
-    6) SERIES=methodology; THEME=education; FOCUS="設計・検証・切り分けの方法を、再現できる手順にする";;
-    7) SERIES=experiment; THEME=progress; FOCUS="記録のある試行錯誤を、転用できる学びにする";;
-    *) SERIES=off; THEME=; FOCUS=;;
+# A fixed JST date alternates the two routes even after a skipped day.
+ROUTE=$(/usr/bin/python3 -c 'import datetime as d,sys; print("experiment" if (d.date.fromisoformat(sys.argv[1])-d.date(2026,11,29)).days % 2 == 0 else "ai_updates")' "$TODAY") || exit 2
+SERIES="$ROUTE"
+case "$SERIES" in
+    experiment) THEME=progress;;
+    ai_updates) THEME=education;;
+    *) exit 2;;
 esac
 LOG="$LOG_DIR/note-daily-$TODAY.log"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
@@ -93,21 +94,16 @@ inspect_receipt() {
 }
 if [ -e "$ATTEMPT" ] || compgen -G "$NOTE_REPORTS/note-publications/$TODAY-*.json" >/dev/null; then
     STATE=publication_unknown
-    if [ "$SERIES" != off ] && [ "$FIXTURE" != --feedback-fixture ] && inspect_receipt >> "$LOG" 2>&1; then
+    if [ "$FIXTURE" != --feedback-fixture ] && inspect_receipt >> "$LOG" 2>&1; then
         STATE=published_verified; exit 0
     fi
     echo "=== $(date) note-daily no replay: $STATE ===" >> "$LOG"
     exit 3
 fi
 
-if [ "$SERIES" = off ]; then
-    STATE=skipped_editorial
-    echo "=== $(date) note-daily skip: publication days are Fri–Sun ===" >> "$LOG"
-    exit 0
-fi
-# A manual theme must match the date route; never bypass the calendar.
+# A manually supplied theme cannot override the date route.
 if [ -n "${NOTE_THEME:-}" ] && [ "$NOTE_THEME" != "$THEME" ]; then
-    echo "NOTE_THEME conflicts with the weekday route" >> "$LOG"
+    echo "NOTE_THEME conflicts with the date route" >> "$LOG"
     exit 2
 fi
 
@@ -120,7 +116,9 @@ fi
 
 # 戦略マスタを最新化 (失敗してもstale JSONで続行)
 echo "--- refresh active-strategies.json at $(date) ---" >> "$LOG"
+if [ "$SERIES" = experiment ]; then
 (cd "$TRADE_ROOT/backend" && "$NODE" scripts/dump-active-strategies.js --live >> "$LOG" 2>&1) || { echo "=== $(date) note-daily skip: fresh strategy data unavailable ===" >> "$LOG"; STATE=strategy_source_unavailable; exit 1; }
+fi
 fi
 
 # 全プロンプト共通の戦略マスタ参照 (各テーマプロンプトに含める)
@@ -135,7 +133,9 @@ $AFFILIATE_CATALOG"
 
 # Prepare facts and published titles outside the AI process (no Claude-only MCP).
 if [ "$FIXTURE" != --feedback-fixture ]; then
+if [ "$SERIES" = experiment ]; then
 REQUIRE_LIVE_HISTORY=1 /usr/bin/python3 "$TRADE_ROOT/reports/build_trade_history.py" >> "$LOG" 2>&1 || exit 1
+fi
 cd "$NOTE_ROOT" || exit 1
 "$NODE" "$BROWSER_DIR/list-my-notes.js" "$TRADE_ROOT/tmp/note_existing_posts.json" >> "$LOG" 2>&1 || exit 1
 else
@@ -144,20 +144,20 @@ fi
 # Two editorial series. The artifact keys education/progress are kept for
 # the existing receipt, health, and weekly readers.
 case "$SERIES" in
-    methodology)
+    ai_updates)
         PROMPT="noteの記事本文のみを生成する。
 
-シリーズ: 自動売買の方法論
-曜日の観点: $FOCUS
-半年後も使える、具体的な判断・実装・検証方法を一つ扱う。
-読者の課題 → 判断基準と再現手順 → 記録で確認できる具体例 → 落とし穴と限界、の順で書く。
-用語集・市況速報だけの記事にはしない。前日の記事の言い換えや既存記事と同じ手法しかなければ見送る。"
+シリーズ: AIの公式アップデートをFX自動売買の運用に生かす
+Devin・ChatGPT（Codexを含む）・Claudeのうち、この入力に公式資料と発表日があるものだけを扱う。3製品を毎回無理に揃えない。
+公式に何が変わったか → FXシステムのどの作業に使えるか → 売買に接続しない再現・評価手順 → 制約、の順で書く。
+用途は例として監視、障害切り分け、検証・テスト、レビュー、文書化など。外部発表と自分の未検証の応用案は明確に分ける。
+実際に導入・売買した、利益改善が確認された、誰でも今すぐ利用できると根拠なく書かない。更新の要約だけにせず、半年後にも使える手順や判断基準を一つ残す。
+公式リンクは後段で追加するので本文にURLを出さない。"
         ;;
     experiment)
         PROMPT="noteの記事本文のみを生成する。
 
 シリーズ: 自動売買の試行錯誤・検証記録
-曜日の観点: $FOCUS
 保存済みの試行一件を選ぶ。仮説 → 実際に試したこと → 確認できた結果と限界 → 次に試すこと、の順で書く。
 仮説が記録されていなければ、後から考えた動機は事実にせず不明とする。失敗や保留も結論になり得る。
 単なる週間損益・相場報告は扱わない。隔離試験と本番運用を分け、未反映はそのまま明示する。"
@@ -199,7 +199,7 @@ AFFILIATE_FILE="$TRADE_ROOT/tmp/note_affiliates.txt"
 SELECTION="$TRADE_ROOT/tmp/note_story_selection.json"
 CONTEXT="$TRADE_ROOT/tmp/note_feedback_input.json"
 rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT"
-JOURNAL_ADD=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_REPORTS/fx-daily-diary" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --out "$CONTEXT" --selection "$SELECTION" 2>> "$LOG")
+JOURNAL_ADD=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_REPORTS/fx-daily-diary" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "${NOTE_AI_UPDATES_DIR:-$NOTE_REPORTS/note-feedback/ai-updates}" --out "$CONTEXT" --selection "$SELECTION" 2>> "$LOG")
 COLLECT_RC=$?
 if [ "$COLLECT_RC" = 3 ]; then STATE=skipped_insufficient_evidence; exit 0; fi
 [ "$COLLECT_RC" = 0 ] || exit 1
