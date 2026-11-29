@@ -22,7 +22,7 @@ def dependencies(file):
 
 class OnionArchitecture(unittest.TestCase):
     def test_domains_only_use_pure_libraries(self):
-        allowed = {'datetime', 're', 'urllib.parse'}
+        allowed = {'datetime', 're', 'urllib.parse', 'unicodedata'}
         files = sorted({*SRC.glob('*/domain.py'), *SRC.glob('*/domain/*.py')})
         self.assertIn(SRC / 'monitoring/domain/status.py', files)
         for file in files:

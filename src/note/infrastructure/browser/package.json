@@ -1,0 +1,9 @@
+{
+  "name": "automation-ops-note-browser",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "dotenv": "17.4.1",
+    "playwright": "1.59.1"
+  }
+}
