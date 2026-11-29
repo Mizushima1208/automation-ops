@@ -989,6 +989,8 @@ def main():
     parser.add_argument("body_file")
     parser.add_argument("out_dir")
     parser.add_argument("--subtitle", default="自動売買日記")
+    parser.add_argument("--illustrative-only", action="store_true",
+                        help="Do not load actual trade data for section images")
     parser.add_argument("--day", default="saturday")
     parser.add_argument("--tags", default="FX自動売買,自動売買,アルゴリズムトレード,システムトレード,FX")
     parser.add_argument("--publish", action="store_true")
@@ -1025,7 +1027,7 @@ def main():
         out_path = os.path.join(args.out_dir, f"section_{i + 1:02d}.jpg")
 
         # まずデータ駆動を試す
-        path = generate_data_section(heading, context, body, i + 1, out_path)
+        path = None if args.illustrative_only else generate_data_section(heading, context, body, i + 1, out_path)
         if path:
             section_image_paths.append(path)
             continue

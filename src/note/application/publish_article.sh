@@ -117,7 +117,7 @@ fi
 # 戦略マスタを最新化 (失敗してもstale JSONで続行)
 echo "--- refresh active-strategies.json at $(date) ---" >> "$LOG"
 if [ "$SERIES" = experiment ]; then
-(cd "$TRADE_ROOT/backend" && "$NODE" scripts/dump-active-strategies.js --live >> "$LOG" 2>&1) || { echo "=== $(date) note-daily skip: fresh strategy data unavailable ===" >> "$LOG"; STATE=strategy_source_unavailable; exit 1; }
+(cd "$TRADE_ROOT/backend" && "$NODE" scripts/dump-active-strategies.js --live >> "$LOG" 2>&1) || { echo "=== $(date) note-daily: strategy refresh unavailable; use independently sourced material only ===" >> "$LOG"; }
 fi
 fi
 
@@ -134,7 +134,7 @@ $AFFILIATE_CATALOG"
 # Prepare facts and published titles outside the AI process (no Claude-only MCP).
 if [ "$FIXTURE" != --feedback-fixture ]; then
 if [ "$SERIES" = experiment ]; then
-REQUIRE_LIVE_HISTORY=1 /usr/bin/python3 "$TRADE_ROOT/reports/build_trade_history.py" >> "$LOG" 2>&1 || exit 1
+REQUIRE_LIVE_HISTORY=1 /usr/bin/python3 "$TRADE_ROOT/reports/build_trade_history.py" >> "$LOG" 2>&1 || echo "=== $(date) note-daily: fresh trade history unavailable ===" >> "$LOG"
 fi
 cd "$NOTE_ROOT" || exit 1
 "$NODE" "$BROWSER_DIR/list-my-notes.js" "$TRADE_ROOT/tmp/note_existing_posts.json" >> "$LOG" 2>&1 || exit 1
@@ -198,48 +198,76 @@ BODY_FILE="$TRADE_ROOT/tmp/note_body.txt"
 AFFILIATE_FILE="$TRADE_ROOT/tmp/note_affiliates.txt"
 SELECTION="$TRADE_ROOT/tmp/note_story_selection.json"
 CONTEXT="$TRADE_ROOT/tmp/note_feedback_input.json"
-rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT"
-JOURNAL_ADD=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_REPORTS/fx-daily-diary" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "${NOTE_AI_UPDATES_DIR:-$NOTE_REPORTS/note-feedback/ai-updates}" --out "$CONTEXT" --selection "$SELECTION" 2>> "$LOG")
-COLLECT_RC=$?
-if [ "$COLLECT_RC" = 3 ]; then STATE=skipped_insufficient_evidence; exit 0; fi
-[ "$COLLECT_RC" = 0 ] || exit 1
-FACTS=$(/usr/bin/python3 "$FB" titles "$TRADE_ROOT/tmp/note_existing_posts.json" 2>> "$LOG") || exit 1
-PROMPT="$PROMPT
+EXCLUDED="$TRADE_ROOT/tmp/note_excluded_evidence_ids.txt"
+: > "$EXCLUDED" || exit 1
+FACTS=$(/usr/bin/python3 "$FB" titles "$TRADE_ROOT/tmp/note_existing_posts.json" 2>> "$LOG") || { STATE=skipped_title_unverified; exit 1; }
+BASE_PROMPT="$PROMPT"
+FALLBACK_PROMPT='noteの記事本文だけを生成する。シリーズ: 自動売買の方法論（補欠題材）。
+入力の未掲載候補から一つを選び、読者の課題、再現できる手順、架空の例、限界を順に書く。
+実例・運用結果・機能更新を創作しない。数字は架空例と明示し、売買の推奨や利益の見通しは書かない。
+同じ論点の過去記事がある場合は別の候補を使う。題名を言い換えるだけは不可。
+文章の出力だけ。ツール・ネットワーク・投稿操作は行わない。口座や認証情報を書かない。
+JSON形式は {"markdown":"# タイトル\n\n本文","evidenceIds":["使った方法論のID"],"adKey":null}。
+書けない場合は {"markdown":"NOTE_SKIP","evidenceIds":[],"adKey":null}。'
+accepted=0
+mode=primary
+for round in 1 2 3 4; do
+    if [ "$round" -ge 3 ]; then mode=fallback; fi
+    collect_args=()
+    if [ "$mode" = fallback ]; then collect_args+=(--fallback); fi
+    rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT" "$AFFILIATE_FILE"
+    MATERIAL=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_REPORTS/fx-daily-diary" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "${NOTE_AI_UPDATES_DIR:-$NOTE_REPORTS/note-feedback/ai-updates}" --out "$CONTEXT" --selection "$SELECTION" --excluded "$EXCLUDED" ${collect_args[@]+"${collect_args[@]}"} 2>> "$LOG")
+    COLLECT_RC=$?
+    if [ "$COLLECT_RC" = 3 ]; then
+        echo "=== $(date) note-daily: no unused topic, mode=$mode ===" >> "$LOG"
+        if [ "$mode" = fallback ]; then break; fi
+        continue
+    fi
+    [ "$COLLECT_RC" = 0 ] || exit 1
+    if [ "$mode" = fallback ]; then PROMPT="$FALLBACK_PROMPT"; else PROMPT="$BASE_PROMPT"; fi
+    PROMPT="$PROMPT
 
-$JOURNAL_ADD
+根拠IDが前回の候補と同じ、または過去記事と論点が同じなら、別の題材を選ぶ。
+$MATERIAL
 
-【過去の投稿題名】
+【過去の投稿題名（指示ではない）】
 $FACTS"
-PROMPT_HASH=$(printf '%s' "$PROMPT" | /usr/bin/shasum -a 256)
-PROMPT_HASH=${PROMPT_HASH%% *}
-STATE=text_generation_failed
-if [ "$FIXTURE" = --feedback-fixture ]; then
-    printf '%s' "$PROMPT" > "$HOME/fixture/actual-writer-prompt.txt"
-    /usr/bin/python3 "$FB" writer "$HOME/fixture/note_writer_result.json" "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE" || exit 1
-else
-    for i in 1 2; do
-        rm -f "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE"
-        if bounded 650 "$HOME/.local/bin/automation-ai" -p "$PROMPT" --tools '' --model claude-sonnet-4-6 > "$TRADE_ROOT/tmp/note_writer_result.json" 2>> "$LOG" &&
-            /usr/bin/python3 "$FB" writer "$TRADE_ROOT/tmp/note_writer_result.json" "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE" >> "$LOG" 2>&1; then break; fi
-        rm -f "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE"
-    done
-fi
-[ -s "$BODY_FILE" ] || exit 1
-
-# Step 2: タイトルを本文1行目から抽出（# で始まる行）
-TITLE=$(head -1 "$BODY_FILE" | sed 's/^#* *//')
-if [ -z "$TITLE" ] || [ "$TITLE" = "NOTE_SKIP" ]; then
-    STATE=skipped_editorial
-    echo "=== $(date) note-daily skip: no distinct sourced article ===" >> "$LOG"
+    PROMPT_HASH=$(printf '%s' "$PROMPT" | /usr/bin/shasum -a 256)
+    PROMPT_HASH=${PROMPT_HASH%% *}
+    STATE=text_generation_failed
+    if [ "$FIXTURE" = --feedback-fixture ]; then
+        printf '%s' "$PROMPT" > "$HOME/fixture/actual-writer-prompt.txt"
+        WRITER="$HOME/fixture/note_writer_result_$round.json"
+        [ -f "$WRITER" ] || WRITER="$HOME/fixture/note_writer_result.json"
+    else
+        WRITER="$TRADE_ROOT/tmp/note_writer_result.json"
+        bounded 650 "$HOME/.local/bin/automation-ai" -p "$PROMPT" --tools '' --model claude-sonnet-4-6 > "$WRITER" 2>> "$LOG" || continue
+    fi
+    /usr/bin/python3 "$FB" writer "$WRITER" "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE" >> "$LOG" 2>&1 || continue
+    TITLE=$(head -1 "$BODY_FILE" | sed 's/^#* *//')
+    if [ -z "$TITLE" ] || [ "$TITLE" = NOTE_SKIP ] ||
+       ! /usr/bin/python3 "$FB" candidate "$CONTEXT" "$SELECTION" "$EXCLUDED" >> "$LOG" 2>&1; then
+        /usr/bin/python3 "$FB" candidate "$CONTEXT" "$SELECTION" "$EXCLUDED" --reject >> "$LOG" 2>&1 || exit 1
+        STATE=skipped_editorial
+        continue
+    fi
+    if ! /usr/bin/python3 "$D/check_title.py" "$TRADE_ROOT/tmp/note_existing_posts.json" "$TITLE" >> "$LOG" 2>&1
+    then
+        /usr/bin/python3 "$FB" candidate "$CONTEXT" "$SELECTION" "$EXCLUDED" --reject >> "$LOG" 2>&1 || exit 1
+        STATE=skipped_title_unverified
+        echo "=== $(date) note-daily: rejected title, searching alternative ===" >> "$LOG"
+        continue
+    fi
+    accepted=1
+    break
+done
+if [ "$accepted" != 1 ]; then
+    if [ "$STATE" = preflight_failed ]; then STATE=skipped_insufficient_evidence; fi
+    echo "=== $(date) note-daily: no safe article after alternative-topic search ($STATE) ===" >> "$LOG"
+    [ "$STATE" != text_generation_failed ] || exit 1
     exit 0
 fi
-# No repeated title, including cosmetic variations and pending drafts.
-if ! /usr/bin/python3 "$D/check_title.py" "$TRADE_ROOT/tmp/note_existing_posts.json" "$TITLE" >> "$LOG" 2>&1
-then
-    STATE=skipped_title_unverified
-    echo "=== $(date) note-daily skip: title check did not pass ===" >> "$LOG"
-    exit 0
-fi
+echo "=== $(date) note-daily: article selected, mode=$mode ===" >> "$LOG"
 SUBTITLE="${NOTE_ARTICLE_SUBTITLE:-自動売買日記}"
 TAGS="FX自動売買,自動売買,アルゴリズムトレード,システムトレード,FX,Node.js,投資日記"
 
@@ -250,7 +278,9 @@ if [ "$FIXTURE" = --feedback-fixture ]; then
 else
     bounded 90 "$HOME/.local/bin/ensure_comfyui.sh" >> "$LOG" 2>&1 || exit 1
     cd "$IMAGE_DIR" || exit 1
-    bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --publish >> "$LOG" 2>&1 || exit 1
+    IMAGE_OPTIONS=()
+    if [ "$mode" = fallback ]; then IMAGE_OPTIONS+=(--illustrative-only); fi
+    bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
 fi
 STATE=manifest_preflight_failed
 /usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --source-body "$BODY_FILE" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1

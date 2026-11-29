@@ -70,19 +70,31 @@ import json,sys
 a=json.load(open(sys.argv[1]))['articles'][0]
 assert a['delta']['read_count']==7 and a['hypothesisId']=='fixture-one' and a['articleAffiliateMetrics'] is None
 PY
-# No replay after receipt; missing evidence must not regenerate.
+# Existing receipt blocks replay. If the next run has no fresh diary
+# evidence, prepare a clearly labelled editorial fallback using a staged writer.
 rm -- "$receipt" "$T/reports/fx-daily-diary/$D.json"
 mv "$T/reports/note-articles" "$T/reports/fixture-prior-articles"
+python3 - "$F" <<'PY2'
+from pathlib import Path
+import json,sys
+f=Path(sys.argv[1])
+p=f/'note_writer_result.json'
+w=json.loads(p.read_text());w['evidenceIds']=['method-slippage']
+(f/'note_writer_result_3.json').write_text(json.dumps(w))
+PY2
 /bin/bash "$S" --feedback-fixture
-grep -q skipped_insufficient_evidence "$T/reports/note-feedback/health/$D.json"
-test ! -e "$A/article.json"
+grep -q 'prepared_no_publish' "$T/reports/note-feedback/health/$D.json"
+grep -q '"editorialMode": "methodology_fallback"' "$A/manifest.json"
+grep -q '例は架空' "$A/article.json"
+rm -- "$F/note_writer_result_3.json"
 /bin/bash "$SRC/fx_review/application/collect_diary.sh" > "$F/diary-preview.json"
 test -s "$F/diary-preview.json"
 test -z "$(find "$T/reports/fx-daily-diary" -type f -print -quit)"
 echo 'PASS: journal → actual prompt → manifest → weekly metrics; no publish or replay'
 # Diary findings do not stand in for official release evidence on AI days.
 NOTE_FIXTURE_DATE=2026-11-30 /bin/bash "$S" --feedback-fixture
-grep -q skipped_insufficient_evidence "$T/reports/note-feedback/health/2026-11-30.json"
+grep -q skipped_editorial "$T/reports/note-feedback/health/2026-11-30.json"
+grep -q "補欠題材" "$F/actual-writer-prompt.txt"
 grep -q '"editorialSeries": "ai_updates"' "$T/reports/note-feedback/health/2026-11-30.json"
 test ! -e "$T/reports/note-articles/2026-11-30-education"
 python3 - "$T" "$F" <<'PY'
@@ -107,3 +119,25 @@ grep -q 'https://docs.devin.ai/release-notes/overview#fixture' "$A/article.json"
 ! grep -q 'example.com/fake' "$A/manifest.json"
 test -z "$(find "$T/reports/note-publications" -type f -print -quit)"
 echo 'PASS: alternating routes, no-source skip, official-source validation and citation'
+# First title duplicates an existing article. Only the second evidence ID may
+# reach the new article manifest, and there is still no publication call.
+python3 - "$T" "$F" <<'PY'
+from pathlib import Path
+import json,sys
+root,f=map(Path,sys.argv[1:])
+p=root/'reports/fx-daily-diary/2026-12-03.json'
+first=dict(id='fixture-first',status='isolated_test',source='fixture',test='同じ題名の候補',outcome='架空の結果',publication_safe=True)
+second=dict(first,id='fixture-second',test='別の題材')
+p.write_text(json.dumps(dict(schema='fx-daily-evidence-v1',report_date_jst='2026-12-03',findings=[first,second])))
+body=json.loads((f/'note_writer_result.json').read_text())
+first_writer={**body,'markdown':'# 既存の題名\n\nこの原稿は重複。','evidenceIds':['fixture-first']}
+second_writer={**body,'evidenceIds':['fixture-second']}
+(f/'note_writer_result_1.json').write_text(json.dumps(first_writer))
+(f/'note_writer_result_2.json').write_text(json.dumps(second_writer))
+PY
+if ! NOTE_FIXTURE_DATE=2026-12-03 /bin/bash "$S" --feedback-fixture; then cat "$T/logs/note-daily-2026-12-03.log"; exit 1; fi
+A="$T/reports/note-articles/2026-12-03-progress"
+grep -q 'fixture-second' "$A/manifest.json"
+! grep -q 'fixture-first' "$A/manifest.json"
+test -z "$(find "$T/reports/note-publications" -type f -print -quit)"
+echo 'PASS: duplicate title switches to an independent topic without a publication attempt'
