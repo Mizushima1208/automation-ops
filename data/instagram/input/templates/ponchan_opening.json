@@ -1,0 +1,7 @@
+{
+  "scenes": [
+    {"id":1,"role":"departure","primary_text":"主人、出社。","secondary_text":"「あとは自動化したから」","phrases":["主人は、会社へ。","ぼくの出番だ。"]},
+    {"id":2,"role":"escape","primary_text":"ケージの外へ。","secondary_text":"誰も見てない今のうち","phrases":["鍵を、そっと開けて。","よし、誰もいない。"]},
+    {"id":3,"role":"work","primary_text":"今日もぼくがやる。","secondary_text":"ログ確認、集計、日報づくり","phrases":["ログ確認、集計、日報。","自動化の中身、ぼくです。"]}
+  ]
+}

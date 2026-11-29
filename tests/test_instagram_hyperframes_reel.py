@@ -59,3 +59,15 @@ class TestHyperFramesReel(unittest.TestCase):
         story['scenes'][-1]['role']='lesson'
         with self.assertRaises(ValueError):
             reel.hamster_cards(story)
+
+    def test_reusable_opening_animates_departure_escape_and_work(self):
+        import json
+        template=Path(__file__).resolve().parents[1]/"data/instagram/input/templates/ponchan_opening.json"
+        cards=reel.hamster_cards(json.loads(template.read_text(encoding="utf-8")),reel.OPENING_ROLES)
+        video, cuts=reel.build_hamster_html(cards,[1.65]*6,30,.8,opening=True)
+        self.assertEqual([x["role"] for x in cuts],["departure","escape","work"])
+        self.assertIn('.owner",',video)
+        self.assertIn('.gate",',video)
+        self.assertIn('.paw1",',video)
+        self.assertEqual(video.count('class="hero"'),3)
+        self.assertNotIn('激おこ',video)

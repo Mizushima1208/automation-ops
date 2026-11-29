@@ -41,5 +41,6 @@ node_modules
 !/data/instagram/input/templates/
 /data/instagram/input/templates/*
 !/data/instagram/input/templates/ponchan_comedy.md
+!/data/instagram/input/templates/ponchan_opening.json
 /secret/*
 !/secret/README.md

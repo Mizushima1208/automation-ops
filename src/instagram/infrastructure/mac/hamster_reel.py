@@ -1,16 +1,17 @@
 """Reusable Pon-chan comedy: manual work, instant AI draft, cage chomp."""
 from html import escape
 import math
+import ponchan_opening
 
 ROLES=("manual","instant","chomp")
 
-def hamster_cards(story):
+def hamster_cards(story, roles=ROLES):
     cards=story.get("scenes")
     if not isinstance(cards,list) or len(cards)!=3:
         raise ValueError("three scenes required")
-    for i,(scene,role) in enumerate(zip(cards,ROLES),1):
+    for i,(scene,role) in enumerate(zip(cards,roles),1):
         if scene.get("id")!=i or scene.get("role")!=role:
-            raise ValueError("required sequence: manual, instant, chomp")
+            raise ValueError("required sequence: "+", ".join(roles))
         for key,limit in (("primary_text",18),("secondary_text",30)):
             v=scene.get(key)
             if not isinstance(v,str) or not 1<=len(v.strip())<=limit:
@@ -53,9 +54,12 @@ def art(role):
 <path d="M103 596h514" stroke="#a87791" stroke-width="5" stroke-linecap="round"/>
 </svg>'''
 
-def build_hamster_html(cards, audio_lengths, fps, padding):
+def build_hamster_html(cards, audio_lengths, fps, padding, opening=False):
+    roles = ponchan_opening.OPENING_ROLES if opening else ROLES
+    labels = ponchan_opening.OPENING_LABELS if opening else ("人力でがんばる","AIの出番","ぽんちゃんの反応")
+    draw = ponchan_opening.art if opening else art
     sections=[]; media=[]; captions=[]; motion=[]; cuts=[]; t=0.0; index=0
-    for n,(card,role) in enumerate(zip(cards,ROLES),1):
+    for n,(card,role) in enumerate(zip(cards,roles),1):
         q=[]; at=t+.17
         for line in card["phrases"]:
             duration=audio_lengths[index]; index+=1
@@ -68,11 +72,13 @@ def build_hamster_html(cards, audio_lengths, fps, padding):
         end=math.ceil((at+padding)*fps)/fps
         sections.append(f'''<section id="act-{n}" class="clip act a{n}" data-start="{t:.6f}" data-duration="{end-t:.6f}" data-track-index="0">
 <header>ぽんちゃんのケージ日記 <b>0{n} / 03</b></header>
-<div class="headline"><small>{("人力でがんばる","AIの出番","ぽんちゃんの反応")[n-1]}</small><h1>{escape(card["primary_text"])}</h1><p>{escape(card["secondary_text"])}</p></div>
-<div class="art">{art(role)}</div><div class="credit">架空のコメディ / VOICEVOX Nemo</div>
+<div class="headline"><small>{labels[n-1]}</small><h1>{escape(card["primary_text"])}</h1><p>{escape(card["secondary_text"])}</p></div>
+<div class="art">{draw(role)}</div><div class="credit">架空のコメディ / VOICEVOX Nemo</div>
 </section>''')
         motion.append(f'tl.fromTo("#act-{n} .art",{{scale:.96,opacity:0}},{{scale:1,opacity:1,duration:.35}},{t:.6f});')
-        if role=="manual":
+        if opening:
+            motion.append(ponchan_opening.action_tweens(n,role,t))
+        elif role=="manual":
             motion.append(f'tl.to("#act-{n} .pencil",{{x:24,rotation:14,yoyo:true,repeat:5,duration:.28}},{t+.4:.6f});')
         elif role=="instant":
             motion.append(f'tl.fromTo("#act-{n} .prop",{{opacity:0,scale:.8}},{{opacity:1,scale:1,duration:.24}},{t+.37:.6f});')
@@ -91,10 +97,11 @@ def build_hamster_html(cards, audio_lengths, fps, padding):
 header{margin:145px 120px 0;border-bottom:2px solid #e0b6e48c;padding:0 0 25px;font-weight:780;font-size:35px}header b{float:right;font-size:24px;color:var(--ink)}
 .headline{margin:49px 120px 0}.headline small{color:#322039;background:var(--ink);padding:7px 21px;border-radius:60px;font-size:27px;font-weight:750}h1{font-size:78px;line-height:1.11;letter-spacing:-.035em;margin:23px 0;color:#fff6e9;font-weight:900}.headline p{font-size:34px;margin:0;color:#f3dce4;font-weight:550}
 .art{position:absolute;top:570px;width:850px;height:815px;left:115px}.art svg{width:100%;height:100%}
+.opening .art{top:564px;left:30px;width:1020px;height:752px}.opening header,.opening .headline{margin-left:110px;margin-right:110px}
 .phrase{position:absolute;z-index:5;left:120px;right:120px;top:1365px;min-height:118px;border:2px solid #d7b9e0;background:#20152cec;border-radius:24px;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;font-size:43px;font-weight:760;line-height:1.3}
 .credit{position:absolute;top:1525px;left:120px;color:#e6d2e9;font-size:21px}
 </style></head><body>'''
-    root=f'<div class="stage" id="ponchan" data-composition-id="ponchan" data-start="0" data-duration="{t:.6f}" data-width="1080" data-height="1920" data-fps="{fps}">'
+    root=f'<div class="stage{" opening" if opening else ""}" id="ponchan" data-composition-id="ponchan" data-start="0" data-duration="{t:.6f}" data-width="1080" data-height="1920" data-fps="{fps}">'
     js='</div><script>const tl=gsap.timeline({paused:true});' + ''.join(motion)
     js+=f'tl.to({{}},{{duration:.01}},{t-.01:.6f});window.__timelines={{ponchan:tl}};</script></body></html>'
     return head+root+''.join(sections+media+captions)+js,cuts
