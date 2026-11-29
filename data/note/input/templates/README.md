@@ -2,7 +2,7 @@
 
 | テンプレート | 用途 | 記事の順序 |
 | --- | --- | --- |
-| [ai_updates.md](ai_updates.md) | AIアップデートのFX運用への活用 | 公式に変わったこと → 用途 → 検証手順 → 制約 |
+| [ai_updates.md](ai_updates.md) | AIアップデートのFX運用への活用 | 何が変わった？ → 何に使えそう？ → おすすめと注意点 → まずこれから |
 | [fx_experiment.md](fx_experiment.md) | 記録のあるFXの試行錯誤 | 仮説 → 試したこと → 結果・限界 → 次に試すこと |
 | [methodology_fallback.md](methodology_fallback.md) | 未掲載の補欠題材 | 読者の課題 → 手順 → 架空の例 → 限界 |
 

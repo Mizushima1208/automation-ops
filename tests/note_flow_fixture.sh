@@ -125,6 +125,17 @@ NOTE_FIXTURE_DATE=2026-11-30 /bin/bash "$S" --feedback-fixture
 A="$T/reports/note-articles/2026-11-30-education"
 grep -q '"editorialSeries": "ai_updates"' "$A/manifest.json"
 grep -q '"articleFormat": "ai_updates.md"' "$A/manifest.json"
+python3 - "$A/manifest.json" "$F/actual-writer-prompt.txt" "$R/../../data/note/input/templates/ai_updates.md" <<'PYAI'
+from pathlib import Path
+import hashlib, json, sys
+manifest, prompt, template = map(Path, sys.argv[1:])
+d = json.loads(manifest.read_text())
+assert d["articleFormatSha256"] == hashlib.sha256(template.read_bytes()).hexdigest()
+actual = prompt.read_text()
+headings = ("何が変わった？", "何に使えそう？", "おすすめと注意点", "まずこれから")
+positions = [actual.index(heading) for heading in headings]
+assert positions == sorted(positions)
+PYAI
 grep -q '## 公式資料' "$A/article.json"
 grep -q 'https://docs.devin.ai/release-notes/overview#fixture' "$A/article.json"
 grep -q '## 参考にした技術記事' "$A/article.json"
