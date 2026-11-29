@@ -10,7 +10,7 @@ __pycache__/
 *.plist
 dots-task-bindings.json
 dots-config-snapshot.json
-node_modules/
+node_modules
 .note-mcp-state.json
 *.error.png
 
