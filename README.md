@@ -23,7 +23,24 @@ src/
 tests/
 ```
 
-依存は外から内へ。各機能の `domain.py` は入出力なし。`monitoring/application.py` はユースケースとポート、`infrastructure.py` はローカルファイル・OSの読み取り実装、`interface.py` が実装を選ぶCLI。各機能のアプリケーション層・アダプターは、本体コードを移す際に必要なものだけを追加する。現在の公開範囲は監視と証跡判定。投稿実行、送信、売買、実認証、顧客・口座・取引のデータは含まない。
+監視の流れを読む入口は [application/review.py](src/monitoring/application/review.py) の `review()`。起動方法は `python3 -B automation_state.py --header` のまま。
+
+```text
+src/monitoring/
+  domain/
+    status.py              # 時刻・対象枠・証跡の純粋な判定
+  application/
+    review.py              # 点検順と結果の取りまとめ
+    ports.py               # データ取得先との約束
+    schedule_defaults.py   # 点検対象・既定の枠
+  infrastructure/
+    mac_runtime.py         # launchd・プロセス・AIプロバイダーの読み取り
+    mac_evidence.py        # ファイル・ログ・成果物の読み取りと変換
+  interface/
+    cli.py                 # 部品を組み立て、結果を整形
+```
+
+依存は外から内へ。アプリケーションはポートを通して証跡を取得し、Macの読み取り実装は知らない。ドメインはファイル・OS・ネットワークにアクセスしない。現在の公開範囲は監視と証跡判定。投稿実行、送信、売買、実認証、顧客・口座・取引のデータは含まない。
 
 ## 確認
 

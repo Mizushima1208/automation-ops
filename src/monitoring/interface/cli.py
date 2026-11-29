@@ -3,9 +3,10 @@ import argparse
 import datetime as dt
 from pathlib import Path
 
-from .application import review
-from .domain import ISSUE, JST, OK, display
-from .infrastructure import MacEvidence, System, doc
+from ..application.review import review
+from ..domain.status import ISSUE, JST, OK, display
+from ..infrastructure.mac_evidence import MacEvidence, doc
+from ..infrastructure.mac_runtime import System
 
 def render(rows,now):
     issues=sum(x[2] in ISSUE for x in rows)

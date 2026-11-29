@@ -1,7 +1,7 @@
 """Use case: collect and classify a single operational status report."""
-from ..fx_diary.domain import recorded_in_slot
-from .config import DOTS, MAC, MOVES
-from .domain import ISSUE, cache_config, display, is_completed_run, old_route, present, slot, when
+from ...fx_diary.domain import recorded_in_slot
+from .schedule_defaults import DOTS, MAC, MOVES
+from ..domain.status import ISSUE, cache_config, display, is_completed_run, old_route, present, slot, when
 from .ports import Evidence, Runtime
 
 def review(system: Runtime, evidence: Evidence, now, cache, bindings=None):
