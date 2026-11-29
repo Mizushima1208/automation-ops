@@ -14,15 +14,22 @@ node_modules/
 .note-mcp-state.json
 *.error.png
 
-# Public repo: only the explicit layout docs are tracked.
-# Ignore runtime data and secrets at any depth.
+# Public repo: allow only the explicit flow directories and their layout docs.
 /data/*
 !/data/README.md
-!/data/in/
-!/data/out/
-/data/in/*
-!/data/in/README.md
-/data/out/*
-!/data/out/README.md
+!/data/content_improvement/
+!/data/fx_market_analysis/
+!/data/fx_review/
+!/data/instagram/
+!/data/monitoring/
+!/data/note/
+!/data/stock_review/
+/data/*/*
+!/data/*/input/
+!/data/*/output/
+/data/*/input/*
+/data/*/output/*
+!/data/*/input/README.md
+!/data/*/output/README.md
 /secret/*
 !/secret/README.md
