@@ -4,7 +4,8 @@ import json
 from pathlib import Path as P
 import re
 from ...instagram.domain import publication_counts
-from ...note.domain import published_at
+from ...note.application.review_publication import review_publication
+from ...note.infrastructure.local_evidence import LocalPublicationEvidence
 from ...stock_review.domain import receipt_state
 
 from ..application.schedule_defaults import DOTS, MAC
@@ -30,40 +31,10 @@ def doc(p):
     except ValueError:return None
 def mtime(path):
     return attempt(lambda p:dt.datetime.fromtimestamp(p.stat().st_mtime,JST),path)
-def note_receipt(path,day,now):
-    return published_at(doc(path) or {},day,now)
+def note_result(root, due, now):
+    return review_publication(LocalPublicationEvidence(root, doc, limited), due, now)
 
-def date_files(path,limit=120):
-    try:
-        return sorted(path.glob('*.json'),reverse=True)[:limit]
-    except OSError:return []
-def note_result(root,due,now):
-    base=root/'reports'; p=base/'note-publications'; d=due.date().isoformat(); health=doc(base/'note-feedback'/'health'/(d+'.json')) or {}
-    state=health.get('state') if health.get('date')==d and health.get('schema')=='note-daily-health-v1' else None
-    when_state=timeval(health.get('at'))
-    if not when_state or not due<=when_state<=now:state=None
-    dates=[]
-    for tag in ('education','progress'):
-        at=note_receipt(p/(d+'-'+tag+'.json'),due.date(),now)
-        if at:dates.append(at)
-    if len(dates)>1:return '二重起動','同じ日付に複数の公開確認記録',max(dates)
-    if dates:return '証跡確認','ローカルに公開確認receiptあり。現在の公開状態は照会していない',dates[0]
-    if state in ('publication_unknown','prepared_requires_review','prepared_no_publish','published_verified') or (p/(d+'-publish-attempt')).exists() or any((base/'note-articles'/(d+'-'+t)/'article.json').is_file() for t in ('education','progress')):
-        legacy=limited(root/'logs'/f'note-daily-{d}.log',tail=True) or ''
-        previous_failure=bool(re.search(r'note-daily end \(rc=[1-9]\d*\)',legacy))
-        suffix='。処理の非0終了記録あり' if previous_failure else ''
-        return '結果不明','公開確認receiptがない。自動再投稿しない'+suffix,when_state
-    if state in {'skipped_editorial','skipped_insufficient_evidence'}:
-        return '安全見送り','根拠または題材不足による見送り。未公開',when_state
-    if state=='skipped_title_unverified':return '結果不明','記事一覧または重複照合が確認できない',when_state
-    if state in {'preflight_failed','network_unavailable','strategy_source_unavailable','text_generation_failed','image_generation_failed','manifest_preflight_failed'}:
-        return '失敗','当該枠で準備/生成処理の失敗記録。公開成功ではない',when_state
-    for p0 in date_files(p):
-        q=re.match(r'^(\d{4}-\d{2}-\d{2})-(?:progress|education)\.json$',p0.name)
-        if q and q[1]<d:
-            y=dt.date.fromisoformat(q[1]);at=note_receipt(p0,y,now)
-            if at:return present(('期限超過','当該枠の証跡なし。最終公開確認receiptは過去枠',at),now,due,90)
-    return present(('証跡なし','当該枠の公開確認・見送り記録なし',None),now,due,90)
+
 def stock_result(root,due,now,flash=False):
     if flash and now.date().weekday()>=5:return ('対象外','土日は速報なし。保有/フルレビューとは別枠',None)
     d=due.date().isoformat(); name='flash' if flash else 'review'

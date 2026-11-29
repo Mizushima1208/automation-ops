@@ -43,6 +43,18 @@ class OnionArchitecture(unittest.TestCase):
             with self.subTest(module=file):
                 self.assertLessEqual(set(dependencies(file)), allowed)
 
+    def test_note_application_does_not_import_web_or_filesystem_adapters(self):
+        allowed = {
+            'datetime', 'typing',
+            'src.note.application.ports',
+            'src.note.domain.publication',
+        }
+        files = sorted((SRC / 'note/application').glob('*.py'))
+        self.assertIn(SRC / 'note/application/review_publication.py', files)
+        for file in files:
+            with self.subTest(module=file):
+                self.assertLessEqual(set(dependencies(file)), allowed)
+
     def test_monitoring_runtime_does_not_import_presentation(self):
         for file in (SRC / 'monitoring/infrastructure').glob('*.py'):
             for name in dependencies(file):

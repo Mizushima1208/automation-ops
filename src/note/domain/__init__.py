@@ -1,0 +1,1 @@
+"""Pure note publication rules."""

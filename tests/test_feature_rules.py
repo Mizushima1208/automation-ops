@@ -3,7 +3,7 @@ import unittest
 
 from src.fx_diary.domain import recorded_in_slot
 from src.instagram.domain import publication_counts
-from src.note.domain import published_at
+from src.note.domain.publication import published_at
 from src.stock_review.domain import receipt_state
 
 

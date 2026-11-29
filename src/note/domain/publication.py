@@ -1,17 +1,25 @@
 """Public note receipt contract. No account or network access."""
+import datetime as dt
 import re
 from urllib.parse import urlsplit
+
+def parse_timestamp(value, now):
+    if not isinstance(value, str):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+        return at.astimezone(now.tzinfo) if at.tzinfo else at.replace(tzinfo=now.tzinfo)
+    except (ValueError, OverflowError):
+        return None
+
 
 def published_at(data, day, now):
     if data.get('status') != 'published':
         return None
-    at = data.get('checkedAt')
-    if not isinstance(at, str):
+    at = parse_timestamp(data.get('checkedAt'), now)
+    if at is None:
         return None
     try:
-        import datetime as dt
-        at = dt.datetime.fromisoformat(at.replace('Z', '+00:00'))
-        at = at.astimezone(now.tzinfo) if at.tzinfo else at.replace(tzinfo=now.tzinfo)
         url = urlsplit(data.get('url', ''))
         key = url.path.rstrip('/').split('/')[-1]
         if (url.scheme != 'https' or url.netloc != 'note.com' or url.query or url.fragment
