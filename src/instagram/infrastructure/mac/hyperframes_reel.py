@@ -16,6 +16,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 import wave
 
+from hamster_reel import hamster_cards, build_hamster_html
+
 NEMO_UUID = "208cf94d-43d2-4cf5-abc0-9783cac36d29"
 FPS = 30
 NARRATION_SPEED = .85
@@ -146,17 +148,20 @@ def main():
     p.add_argument("--nemo-port",type=int,required=True)
     p.add_argument("--voice",type=int,required=True)
     p.add_argument("--demo",action="store_true")
+    p.add_argument("--hamster",action="store_true")
     a=p.parse_args()
     if not 1024<=a.nemo_port<=65535:
         p.error("invalid local port")
     project=a.project.resolve()
     assets=project/"assets"
     assets.mkdir(parents=True,exist_ok=False)
-    cards=card_data(json.loads(a.story.read_text(encoding="utf-8")))
-    name,style,durations=synthesize(a.nemo_port,a.voice,[x[2] for x in cards],assets)
+    storyboard=json.loads(a.story.read_text(encoding="utf-8"))
+    cards=hamster_cards(storyboard) if a.hamster else card_data(storyboard)
+    lines=[s for x in cards for s in x["phrases"]] if a.hamster else [x[2] for x in cards]
+    name,style,durations=synthesize(a.nemo_port,a.voice,lines,assets)
     shutil.copyfile(a.gsap,assets/"gsap.min.js")
     shutil.copyfile(a.font,assets/"NotoSansJP.ttf")
-    markup,cuts=build_html(cards,durations,a.demo)
+    markup,cuts=(build_hamster_html(cards,durations,FPS,SCENE_PADDING_SECONDS) if a.hamster else build_html(cards,durations,a.demo))
     (project/"index.html").write_text(markup,encoding="utf-8")
     cmd=[str(a.hyperframes.absolute()),"render",str(project),"--format","mp4","--fps",str(FPS),
          "--workers","2","--strict","--no-best-effort","--output",str(a.output.resolve())]

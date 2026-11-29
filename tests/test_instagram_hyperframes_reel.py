@@ -1,10 +1,12 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
 f = Path(__file__).resolve().parents[1] / "src/instagram/infrastructure/mac/hyperframes_reel.py"
+sys.path.insert(0,str(f.parent))
 spec = importlib.util.spec_from_file_location("hyperframes_reel", f)
 reel = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reel)
@@ -38,3 +40,22 @@ class TestHyperFramesReel(unittest.TestCase):
         x["scenes"][1]["id"]=5
         with self.assertRaisesRegex(ValueError,"scene order"):
             reel.card_data(x)
+
+    def test_ponchan_template_has_frame_aligned_nonoverlapping_subtitle_cues(self):
+        story={"scenes":[dict(id=i,role=r,primary_text='お試し',secondary_text='短い説明',phrases=['最初のせりふ','次のせりふ'])
+                         for i,r in enumerate(('manual','instant','chomp'),1)]}
+        cuts_input=[1.25,1.9]*3
+        document, cuts=reel.build_hamster_html(reel.hamster_cards(story),cuts_input,30,.8)
+        self.assertEqual([cut['role'] for cut in cuts],['manual','instant','chomp'])
+        self.assertEqual(document.count('class="clip phrase'),6)
+        self.assertEqual(document.count('<audio id='),6)
+        previous_end=0
+        for cut in cuts:
+            for cue in cut['cues']:
+                self.assertGreater(cue['captionStart'],previous_end)
+                self.assertAlmostEqual(cue['captionStart']-cue['audioStart'],.07)
+                self.assertGreaterEqual(cue['captionEnd'],cue['audioStart']+cue['audioDuration'])
+                previous_end=cue['captionEnd']
+        story['scenes'][-1]['role']='lesson'
+        with self.assertRaises(ValueError):
+            reel.hamster_cards(story)

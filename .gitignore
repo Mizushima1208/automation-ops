@@ -38,5 +38,8 @@ node_modules
 !/data/note/input/templates/ai_updates.md
 !/data/note/input/templates/fx_experiment.md
 !/data/note/input/templates/methodology_fallback.md
+!/data/instagram/input/templates/
+/data/instagram/input/templates/*
+!/data/instagram/input/templates/ponchan_comedy.md
 /secret/*
 !/secret/README.md
