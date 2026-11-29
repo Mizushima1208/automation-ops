@@ -186,7 +186,6 @@ export async function getMyNotes({ status = 'all', limit = 200 } = {}) {
   const page = await ctx.newPage();
   try {
     // Use undocumented API. ページ送りで全記事を取得する
-    // (旧実装は page=1 固定で最初の6件しか返さないバグがあった)
     let all = [];
     for (let p = 1; p <= 100; p++) {
       const url = `https://note.com/api/v2/creators/${USERNAME}/contents?kind=note&page=${p}`;

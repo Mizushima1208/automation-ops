@@ -1,7 +1,7 @@
 """
 note.com記事用の画像セット生成 + article.json 出力
 - 配色: ネイビー × シルバー × ティール (Instagramと統一)
-- fal.ai FLUX schnell で背景画像
+- Macのローカル ComfyUI + FLUX.1 Schnell で背景画像
 - アフィリエイトブロック自動挿入 (config/affiliates.json)
 
 Usage: python3 generate-note-article.py <title> <body_text_file> <out_dir> [--options]
@@ -16,8 +16,7 @@ from pathlib import Path
 from note_affiliate_policy import decide_rotated, read_catalog, read_proposal
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-# fx-instagram-bot/src を path に追加
-from image_provider import generate as fal_generate  # noqa: E402
+from image_provider import generate as generate_background
 
 # 同ディレクトリの note_data_loader を import
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -79,10 +78,10 @@ def fetch_bg(prompt: str, size, role: str = "section"):
     role: "eyecatch" or "section" (bg_stock のプレフィックス)
     """
     w, h = size
-    photo = fal_generate(prompt, width=1024, height=1024)
+    photo = generate_background(prompt, width=1024, height=1024)
     if photo is not None:
         return photo
-    print(f"[warn] fal.ai failed, falling back. prompt='{prompt[:60]}...'")
+    print(f"[warn] local ComfyUI unavailable; trying stock/gradient. prompt='{prompt[:60]}...'")
     stock = _stock_pick(role)
     if stock and os.path.exists(stock):
         try:
@@ -520,12 +519,8 @@ SELECTED_AFFILIATES_PATH = os.environ.get("NOTE_AFFILIATE_SELECTION") or os.path
 )
 
 
-def build_affiliate_block(aff: dict, include_disclosure: bool = True) -> str:
-    """
-    本文末尾に追加するアフィリエイトテキストブロック1個分。
-    複数アフィリエイト時は include_disclosure=False を中間ブロックで使い、
-    最後の1つだけ True にして1回だけ免責表示する。
-    """
+def build_affiliate_block(aff: dict) -> str:
+    """本文末尾に1件分の広告と開示を追加する。"""
     lines = []
     lines.append("")
     lines.append("---")
@@ -538,33 +533,10 @@ def build_affiliate_block(aff: dict, include_disclosure: bool = True) -> str:
         # 同一行に text + URL でインラインリンク化 (カード化回避)
         lines.append(f"▶ {url_item['label']}: {url_item['url']}")
     lines.append("")
-    if include_disclosure:
-        lines.append("---")
-        lines.append("")
-        lines.append(f"※{aff.get('disclosure', '本記事にはプロモーション（アフィリエイトリンク）が含まれます。')}")
+    lines.append("---")
+    lines.append("")
+    lines.append(f"※{aff.get('disclosure', '本記事にはプロモーション（アフィリエイトリンク）が含まれます。')}")
     return "\n".join(lines)
-
-
-def build_multi_affiliate_block(selected: list) -> tuple:
-    """複数アフィリエイトのテキストブロック + フッター画像パス一覧を返す。
-    返り値: (combined_text, footer_image_paths)
-    """
-    if not selected:
-        return "", []
-    text_parts = []
-    footer_images = []
-    for i, (key, aff) in enumerate(selected):
-        is_last = (i == len(selected) - 1)
-        text_parts.append(build_affiliate_block(aff, include_disclosure=is_last))
-        # banner image
-        banner_rel = aff.get("banner_image", "")
-        if banner_rel:
-            banner_path = os.path.join(ASSETS_DIR, os.path.basename(banner_rel))
-            if os.path.exists(banner_path):
-                footer_images.append(banner_path)
-            else:
-                print(f"[warn] banner image not found for {key}: {banner_path}")
-    return "\n".join(text_parts), footer_images
 
 
 # ════════════════ データ駆動セクション画像 ════════════════
@@ -1041,12 +1013,11 @@ def main():
         )
         section_image_paths.append(path)
 
-    # 3. A single proposed key must pass media approval and exact article fit.
-    # Unknown, missing or rejected selection never chooses another campaign.
+    # 3. Revalidate the single key chosen by the scheduled rotation.
     slot = 0 if args.no_affiliate else args.affiliate_slot
     decision, offer=decide_rotated(read_catalog(Path(CONFIG_PATH)),
                            read_proposal(Path(SELECTED_AFFILIATES_PATH)) if slot else None)
-    affiliate_block=build_affiliate_block(offer,include_disclosure=True) if offer else ""
+    affiliate_block=build_affiliate_block(offer) if offer else ""
     footer_images=[]
     print(f"[affiliate] {decision['reason']}")
 

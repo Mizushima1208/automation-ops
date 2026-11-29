@@ -190,13 +190,9 @@ def manifest(a):
     if not isinstance(title,str) or not title.strip() or not isinstance(body,str) or not body.strip(): raise ValueError("article title/body absent")
     raw=choice.get("evidenceIds")
     if not isinstance(raw,list) or not 1<=len(raw)<=3 or any(not isinstance(i,str) or i not in j["eligible"] for i in raw) or len(set(raw))!=len(raw): raise ValueError("invalid actual evidence selection")
-    # Re-run the same offline policy against the writer's original article
-    # and verify the link actually present in the generator output.
+    # Revalidate the catalog key selected by rotation and the rendered link.
     spec=importlib.util.spec_from_file_location("note_affiliate_policy",a.affiliate_policy)
     policy=importlib.util.module_from_spec(spec);spec.loader.exec_module(policy)
-    markdown=a.source_body.read_text(encoding="utf-8")
-    first,_,remaining=markdown.partition("\n")
-    if first.lstrip("# ").strip()==title.strip():markdown=remaining.lstrip()
     decision,offer=policy.decide_rotated(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate) if a.affiliate_slot else None)
     if article.get("affiliate_selection")!=decision:raise ValueError("generator policy decision mismatch")
     adkey=decision["selectedKey"]
@@ -292,7 +288,6 @@ def main():
     x=sub.add_parser("manifest")
     for n in ("article","context","selection","affiliate","catalog","receipt","output"): x.add_argument("--"+n,type=P,required=True)
     x.add_argument("--affiliate-policy",type=P,required=True)
-    x.add_argument("--source-body",type=P,required=True)
     x.add_argument("--affiliate-slot",type=int,required=True)
     for n in ("prompt-hash","quality-hash","format","format-hash"): x.add_argument("--"+n,default="")
     x=sub.add_parser("mark"); x.add_argument("path",type=P);x.add_argument("date");x.add_argument("state");x.add_argument("--series",choices=("ai_updates","experiment"))

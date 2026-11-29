@@ -142,7 +142,7 @@ mkdir -p "$NOTE_WORK"
 rm -f "$NOTE_WORK"/note_affiliates.txt
 AFFILIATE_REF="広告は後工程で別枠に挿入。本文に広告やリンクを書かない。adKey は null を返す。"
 
-# Prepare facts and published titles outside the AI process (no Claude-only MCP).
+# Prepare source data and published titles before calling the configured AI.
 if [ "$FIXTURE" != --feedback-fixture ]; then
 if [ "$SERIES" = experiment ]; then
 REQUIRE_LIVE_HISTORY=1 /usr/bin/python3 "$TRADE_ROOT/reports/build_trade_history.py" >> "$LOG" 2>&1 || echo "=== $(date) note-daily: fresh trade history unavailable ===" >> "$LOG"
@@ -286,7 +286,7 @@ else
     bounded 720 /usr/bin/python3 generate-note-article.py "$TITLE" "$BODY_FILE" "$OUT_DIR" --subtitle "$SUBTITLE" --day "$THEME" --tags "$TAGS" --max-sections 5 --affiliate-slot "$DOW" --affiliate-series "$AD_SERIES" --publish ${IMAGE_OPTIONS[@]+"${IMAGE_OPTIONS[@]}"} >> "$LOG" 2>&1 || exit 1
 fi
 STATE=manifest_preflight_failed
-/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --source-body "$BODY_FILE" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1
+/usr/bin/python3 "$FB" manifest --article "$OUT_DIR/article.json" --context "$CONTEXT" --selection "$SELECTION" --affiliate "$AFFILIATE_FILE" --catalog "$NOTE_ROOT/config/affiliates.json" --receipt "$RECEIPT" --output "$OUT_DIR/manifest.json" --format "$FORMAT" --format-hash "$FORMAT_HASH" --prompt-hash "$PROMPT_HASH" --quality-hash "$NOTE_QUALITY_HASH" --affiliate-policy "$IMAGE_DIR/note_affiliate_policy.py" --affiliate-slot "$DOW" >> "$LOG" 2>&1 || exit 1
 if [ "$FIXTURE" = --feedback-fixture ] || [ "${NOTE_PREPARE_ONLY:-0}" = 1 ] || [ "${NOTE_RUN_MODE:-}" != publish ]; then STATE=prepared_no_publish; exit 0; fi
 STATE=publication_unknown
 /usr/bin/python3 "$FB" claim "$ATTEMPT" "$TODAY" "$OUT_DIR/article.json" "$RECEIPT" >> "$LOG" 2>&1 || exit 3

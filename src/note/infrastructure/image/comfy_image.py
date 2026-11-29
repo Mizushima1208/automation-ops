@@ -1,15 +1,13 @@
 """
 ローカル ComfyUI + FLUX.1 schnell (GGUF) で txt2img 静止画を生成する共通モジュール。
 
-fal.ai FLUX (クラウド・従量課金) の置き換え。残高切れで投稿が止まる問題を根絶するため、
-既に LTX 動画生成で使っている同じ ComfyUI サーバー (127.0.0.1:8188) に txt2img を投げる。
+Mac内で動くComfyUIサーバーの画像生成APIを使う。
 
 前提:
 - ComfyUI が http://127.0.0.1:8188 で稼働中 (呼び出し側が起動を保証すること)
 - GGUF UNet/T5、CLIP-L、VAE が配置済み（FLUX_UNET_GGUF 等を参照）
 
 FLUX schnell はガイダンス蒸留済みなので cfg=1.0 / 4 steps で十分。
-この関数は i2v_generator.py と同じ ComfyUI prompt-graph API を叩く。
 """
 from __future__ import annotations
 

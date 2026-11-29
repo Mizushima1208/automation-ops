@@ -9,8 +9,7 @@ import sys
 import json
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-# fx-instagram-bot/src を path に追加
-from image_provider import generate as fal_generate
+from image_provider import generate as generate_background
 
 CONFIG_PATH = os.path.join(os.environ.get("NOTE_RUNTIME_ROOT", os.path.expanduser("~/src/note-mcp-server")), "config/affiliates.json")
 ASSETS_DIR = os.path.join(os.environ.get("NOTE_RUNTIME_ROOT", os.path.expanduser("~/src/note-mcp-server")), "assets")
@@ -62,7 +61,7 @@ def glow_text(img, xy, text, fnt, color, glow=None, radius=10, alpha=170):
 def build_banner(aff: dict, out_path: str):
     """アフィリエイトCTAバナーを生成"""
     # AI背景
-    photo = fal_generate(aff["banner_prompt"], width=1024, height=1024)
+    photo = generate_background(aff["banner_prompt"], width=1024, height=1024)
     if photo is None:
         photo = Image.new("RGB", (W, H), NAVY_DEEP)
     # リサイズ&クロップ（右半分に配置）
