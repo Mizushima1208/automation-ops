@@ -4,7 +4,7 @@
 
 | 処理 | 入口と役割 |
 | --- | --- |
-| 日誌 | `src/fx_review/application/collect_diary.sh` で試読、既存の定例枠だけ `--write-current`。取引・戦略の読み取り集計があれば一時JSONを `NOTE_MCP_SUMMARY_FILE` へ指定し、欠損は未取得とする。日誌だけを書き、投稿は起動しない。 |
+| 日誌 | 自動売買リポジトリ側の `ops/daily_report/run.sh` で試読、既存の定例枠だけ `--write-current`。取引・戦略の読み取り集計があれば一時JSONを `NOTE_MCP_SUMMARY_FILE` へ指定し、欠損は未取得とする。日誌だけを書き、投稿は起動しない。 |
 | 日次投稿 | `application/publish_article.sh`。JSTの日付で2026-11-29を検証記録の起点とし、検証記録と公式AI更新のFX活用案を毎日交互に選ぶ。スキップしても順番は日付で固定。本文・画像準備から公開確認までの順番はこの1ファイル。登録していない試験では `--feedback-fixture` を使う。実データ準備は明示の `NOTE_RUN_MODE=prepare`、公開する定例の入口だけ `NOTE_RUN_MODE=publish`。不明・重複は再投稿しない。 |
 | 週次改善 | `src/content_improvement/application/review.sh note-snapshot <一時領域>` で認証済みの統計を読み、`src/content_improvement/application/review.sh note-weekly --current <現在> --previous <比較元>`。同じ指標定義・対象期間で比較する。鮮度、件数、実行枠、読み込みの検証を経て、既存タスクだけが改善仮説と履歴を更新する。失敗は正本を上書きしない。 |
 | 広告レビュー | `src/content_improvement/application/review.sh affiliate --input <検証済みレポート>`。実データがなければ未取得とし、PVからクリック・成約は推定しない。案件の掲載資格・期限を公式条件で照合する。新規提携・広告差替えは行わない。 |
