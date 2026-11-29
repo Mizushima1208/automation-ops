@@ -7,6 +7,7 @@ if [ "${1:-}" = --feedback-fixture ]; then
 fi
 export NOTE_TRADE_ROOT="${NOTE_TRADE_ROOT:-$HOME/src/trade-automate-gmo}"
 export NOTE_RUNTIME_ROOT="$repo/data/note/input"
+export NOTE_TEMPLATE_DIR="$NOTE_RUNTIME_ROOT/templates"
 export NOTE_OUTPUT_DIR="$repo/data/note/output"
 export NOTE_WORK_DIR="$NOTE_OUTPUT_DIR/work"
 export NOTE_LOG_DIR="$NOTE_OUTPUT_DIR/logs"
@@ -20,6 +21,10 @@ export NOTE_ENV_FILE="$repo/secret/note.env"
 export NOTE_STATS_AUTH_STATE="$repo/secret/note-browser-state.json"
 export NOTE_NODE="${NOTE_NODE:-/opt/homebrew/bin/node}"
 export NOTE_RUN_MODE="${NOTE_RUN_MODE:-publish}"
+if [ "${1:-}" = --verify-layout ]; then
+    [ "$#" = 1 ] || exit 2
+    exec /usr/bin/python3 -B "$repo/src/note/infrastructure/mac/verify_runtime_layout.py" "$repo"
+fi
 if [ "${1:-}" = --health ]; then
     shift
     exec /usr/bin/python3 "$repo/src/note/infrastructure/mac/note_health.py" \

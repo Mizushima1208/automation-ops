@@ -31,5 +31,12 @@ node_modules
 /data/*/output/*
 !/data/*/input/README.md
 !/data/*/output/README.md
+# The only tracked note inputs are reviewed, non-secret editorial blueprints.
+!/data/note/input/templates/
+/data/note/input/templates/*
+!/data/note/input/templates/README.md
+!/data/note/input/templates/ai_updates.md
+!/data/note/input/templates/fx_experiment.md
+!/data/note/input/templates/methodology_fallback.md
 /secret/*
 !/secret/README.md

@@ -41,7 +41,7 @@ if ! /bin/bash "$S" --feedback-fixture; then cat "$T/logs/"*.log; exit 1; fi
 A="$T/reports/note-articles/$D-progress"
 test -s "$A/manifest.json"
 test ! -d "$T/reports/note-publications"
-python3 - "$A/manifest.json" "$F/actual-writer-prompt.txt" "$F" "$R/templates/fx_experiment.md" <<'PY'
+python3 - "$A/manifest.json" "$F/actual-writer-prompt.txt" "$F" "$R/../../data/note/input/templates/fx_experiment.md" <<'PY'
 from pathlib import Path
 import json
 import hashlib

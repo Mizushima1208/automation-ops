@@ -10,10 +10,10 @@
 | 広告レビュー | `src/content_improvement/application/review.sh affiliate --input <検証済みレポート>`。実データがなければ未取得とし、PVからクリック・成約は推定しない。案件の掲載資格・期限を公式条件で照合する。新規提携・広告差替えは行わない。 |
 | 公開結果の確認 | 監視から `application/review_publication.py` を呼ぶ。ローカル証跡の読み取りのみ。 |
 
-このコードはMac上の既存データパスと連携するが、稼働経路には未接続。AWSの戦略・取引データ収集、AI実行コマンド、ComfyUI本体・モデル・素材、noteの認証状態、広告実績、Dotsの稼働設定はリポジトリに置かない。設定は `NOTE_TRADE_ROOT` 、`NOTE_RUNTIME_ROOT`、`NOTE_ENV_FILE`、`NOTE_STATS_AUTH_STATE`。Node依存はブラウザアダプターの `package.json`、画像依存は画像アダプターの `requirements.txt` を参照。ローカルのFirefox等に置き換えるのではなく、既存経路に合わせPlaywright Chromiumが必要。
+このコードはMac上の既存定例入口に接続済み。AWSの戦略・取引データ収集、AI実行コマンド、ComfyUI本体・モデル・素材、noteの認証状態、広告実績、Dotsの稼働設定はリポジトリに置かない。設定は `NOTE_TRADE_ROOT` 、`NOTE_RUNTIME_ROOT`、`NOTE_ENV_FILE`、`NOTE_STATS_AUTH_STATE`。Node依存はブラウザアダプターの `package.json`、画像依存は画像アダプターの `requirements.txt` を参照。ローカルのFirefox等に置き換えるのではなく、既存経路に合わせPlaywright Chromiumが必要。
 
 AI更新日の入力は `NOTE_AI_UPDATES_DIR`（既定は `reports/note-feedback/ai-updates`）。既存の公開情報監視が公式発表日・提供段階・HTTPS出典と実際の取得日時を日付別JSONに保存する。記事は直近の検証済み資料だけを使い、同じ出典を再利用しない。公式情報と未検証のFX活用案を区別し、FXの本番設定や注文には接続しない。
 
 元の経路で題材不足・重複・生成拒否なら別の未使用の根拠で再試行し、それでも候補がなければ未掲載の方法論に分岐する。補欠記事の例は架空と明記する。公開済みか不明、記事一覧を確認不能、または安全な候補を使い切ったときは公開しない。
 
-Macの定例起動は `src/note/interface/mac/run.sh`。題材・改善ルール・画像素材・広告設定は `data/note/input/`、原稿・画像・試行記録・公開結果・実行ログは `data/note/output/`。ログイン設定とPlaywrightセッションは `secret/`。FX共通履歴は入力側のリンクから読み、FX側の収集・取引は変更しない。移行前の絶対参照を含む試行記録を上書きせず、旧経路の互換リンクで参照できるようにする。
+Macの定例起動は `src/note/interface/mac/run.sh`。記事テンプレートは `data/note/input/templates/`、題材・改善ルール・画像素材・広告設定は `data/note/input/`、原稿・画像・試行記録・公開結果・実行ログは `data/note/output/`。ログイン設定とPlaywrightセッションは `secret/`。FX共通履歴は入力側のリンクから読み、FX側の収集・取引は変更しない。移行前の絶対参照を含む試行記録を上書きせず、旧経路の互換リンクで参照できるようにする。

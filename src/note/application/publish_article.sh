@@ -159,7 +159,7 @@ case "$SERIES" in
     *) exit 2;;
 esac
 FALLBACK_FORMAT=methodology_fallback.md
-TEMPLATE_DIR="$CODE_ROOT/templates"
+TEMPLATE_DIR="${NOTE_TEMPLATE_DIR:-$CODE_ROOT/../../data/note/input/templates}"
 [ -s "$TEMPLATE_DIR/$PRIMARY_FORMAT" ] && [ -s "$TEMPLATE_DIR/$FALLBACK_FORMAT" ] || exit 1
 PROMPT=$(/bin/cat "$TEMPLATE_DIR/$PRIMARY_FORMAT") || exit 1
 PROMPT="$PROMPT
