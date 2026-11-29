@@ -13,7 +13,7 @@ import json
 import math
 import random
 from pathlib import Path
-from note_affiliate_policy import decide, read_catalog, read_proposal
+from note_affiliate_policy import decide_rotated, read_catalog, read_proposal
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 # fx-instagram-bot/src を path に追加
@@ -996,7 +996,7 @@ def main():
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--no-affiliate", action="store_true", help="アフィリエイト挿入をスキップ")
     parser.add_argument("--affiliate-series", choices=("ai_updates","experiment","methodology_fallback"))
-    parser.add_argument("--affiliate-slot",type=int,default=0,help="JST weekday number; 2/5 only")
+    parser.add_argument("--affiliate-slot",type=int,default=0,help="JST weekday number; 1–7, 0 disables")
     parser.add_argument("--max-sections", type=int, default=5, help="セクション画像の最大枚数")
     args = parser.parse_args()
 
@@ -1044,9 +1044,8 @@ def main():
     # 3. A single proposed key must pass media approval and exact article fit.
     # Unknown, missing or rejected selection never chooses another campaign.
     slot = 0 if args.no_affiliate else args.affiliate_slot
-    decision, offer=decide(read_catalog(Path(CONFIG_PATH)),
-                           read_proposal(Path(SELECTED_AFFILIATES_PATH)),
-                           args.title, body, slot, series=args.affiliate_series)
+    decision, offer=decide_rotated(read_catalog(Path(CONFIG_PATH)),
+                           read_proposal(Path(SELECTED_AFFILIATES_PATH)) if slot else None)
     affiliate_block=build_affiliate_block(offer,include_disclosure=True) if offer else ""
     footer_images=[]
     print(f"[affiliate] {decision['reason']}")

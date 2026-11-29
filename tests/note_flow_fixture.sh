@@ -21,10 +21,10 @@ import json
 import sys
 f, catalog, diary, image = map(Path, sys.argv[1:])
 sys.path.insert(0, str(image))
-from note_affiliate_policy import decide
+from note_affiliate_policy import decide_rotated
 title = "隔離テストの題名"
 body = "架空データによる隔離検証。"
-decision, _ = decide({}, None, title, body, 7)
+decision, _ = decide_rotated({}, None)
 def put(file, value):
     file.write_text(json.dumps(value, ensure_ascii=False))
 put(catalog, {})
@@ -49,6 +49,9 @@ import sys
 manifest, prompt, fixture, template = map(Path, sys.argv[1:])
 m=json.loads(manifest.read_text())
 assert not m["adPresent"] and m["adKey"] is None and m["hypothesisId"]=="fixture-one" and m["editorialSeries"]=="experiment"
+assert m["instagramUrl"]=="https://www.instagram.com/fx_auto_trade_ponchan/" and m["requestedAdCoverage"]=="unavailable"
+a=json.loads(manifest.with_name("article.json").read_text())
+assert a["required_editor_links"]==[m["instagramUrl"]] and a["body"].count(m["instagramUrl"])==1
 assert m["evidence"][0]["finding"]["source"]=="fixture"
 assert m["writerPromptSha256"]==hashlib.sha256(prompt.read_bytes()).hexdigest()
 assert m["articleFormat"]==template.name and m["articleFormatSha256"]==hashlib.sha256(template.read_bytes()).hexdigest()

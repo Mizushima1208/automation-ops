@@ -73,7 +73,7 @@ def decide(catalog, proposed, title, body, slot, now=None, series=None):
     now=now or dt.datetime.now(JST)
     d={"selectedKey":None,"reason":"no_selection","fitReason":None,"ctaVersion":None,"conditionsCheckedAt":None,
        "experiment":None}
-    if slot not in (2,5):
+    if slot not in range(1,8):
         d['reason']='outside_ad_slot';return d,None
     if proposed is None or proposed=="":return d,None
     if not isinstance(proposed,str) or not KEY.fullmatch(proposed) or proposed not in catalog:
@@ -102,6 +102,62 @@ def decide(catalog, proposed, title, body, slot, now=None, series=None):
              experiment={"id":"single-neutral-cta-"+m['ctaVersion'],"text":"同じ種別の記事で末尾の短い中立CTAを1件だけ試し、取得可能な広告成果を比較。"})
     # One exact approved URL. No implicit second link, banner or altered query.
     return d,{**offer,"urls":[link],"banner_image":""}
+def rotation_bucket(offer):
+    e=offer.get('eligibility') or {}
+    configured=e.get('rotationBucket')
+    if configured in ('ai','fx'):
+        return configured
+    return 'ai' if e.get('fitProfile') in AI_PROFILES else 'fx'
+
+def decide_rotated(catalog, key, now=None):
+    now=now or dt.datetime.now(JST)
+    d={"selectedKey":None,"reason":"no_eligible_rotation_offer","fitReason":None,
+       "ctaVersion":None,"conditionsCheckedAt":None,"experiment":None}
+    if not key or key not in catalog:return d,None
+    offer=catalog[key]; status,verified=eligibility(offer,now)
+    if not verified:return {**d,"reason":status},None
+    meta=offer['eligibility']
+    d.update(selectedKey=key,reason="category_rotation",fitReason="登録カテゴリ内の順番",
+             ctaVersion=meta['ctaVersion'],conditionsCheckedAt=meta['checkedAt'])
+    return d,{**offer,"headline":"PR・協賛のご案内","urls":[verified],"banner_image":""}
+
+def rotate(catalog, series, day, articles_root, receipts_root, now=None):
+    now=now or dt.datetime.now(JST)
+    if series not in ('ai_updates','experiment'):raise ValueError("unknown rotation series")
+    bucket='ai' if series=='ai_updates' else 'fx'
+    candidates=[]
+    fallback=[]
+    for key,offer in catalog.items():
+        if not KEY.fullmatch(key) or not eligibility(offer,now)[1]:continue
+        meta=offer['eligibility']
+        if rotation_bucket(offer)==bucket:candidates.append(key)
+        elif meta.get('standingFooterAllowed') is True and isinstance(meta.get('standingFooterEvidenceRef'),str) and meta['standingFooterEvidenceRef'].strip():
+            fallback.append(key)
+    pool=candidates or fallback
+    if not pool:return None
+    def order(key):
+        value=catalog[key]['eligibility'].get('rotationOrder')
+        return value if type(value) is int else 9999,key
+    pool.sort(key=order)
+    history=[]
+    root=receipts_root.resolve()
+    for p in articles_root.glob('*/manifest.json'):
+        try:
+            m=json.loads(p.read_text())
+            key=m.get('adKey')
+            if key not in pool or m.get('editorialSeries')!=series or not m.get('adPresent'):continue
+            used=dt.date.fromisoformat(m['date'])
+            if used>=day:continue
+            rp=pathlib.Path(m['receiptPath']).resolve()
+            if rp.parent!=root or not re.fullmatch(re.escape(used.isoformat())+r'-(progress|education)\.json',rp.name):continue
+            rr=json.loads(rp.read_text())
+            if (rr.get('status')!='published' or rr.get('title')!=m.get('title') or not
+                re.fullmatch(r'https://note\.com/[A-Za-z0-9_]+/n/'+re.escape(str(rr.get('noteKey') or '!')),str(rr.get('url')))):continue
+            history.append((used,key))
+        except (OSError,ValueError,KeyError,TypeError):continue
+    if not history:return pool[0]
+    return pool[(pool.index(max(history)[1])+1)%len(pool)]
+
 def read_proposal(path):
     try:
         if path.is_symlink() or path.stat().st_size>1024:return "__invalid__"
@@ -109,8 +165,16 @@ def read_proposal(path):
     except FileNotFoundError:return None
     except (ValueError,OSError):return "__invalid__"
 def main():
-    p=argparse.ArgumentParser();p.add_argument('operation',choices=('catalog','audit'));p.add_argument('file',type=pathlib.Path)
-    p.add_argument('--series',choices=tuple(SERIES_PROFILES));a=p.parse_args(); cfg=read_catalog(a.file); now=dt.datetime.now(JST)
+    p=argparse.ArgumentParser();p.add_argument('operation',choices=('catalog','audit','rotate'));p.add_argument('file',type=pathlib.Path)
+    p.add_argument('--series',choices=tuple(SERIES_PROFILES));p.add_argument('--day',type=dt.date.fromisoformat);p.add_argument('--articles-root',type=pathlib.Path)
+    p.add_argument('--receipts-root',type=pathlib.Path);p.add_argument('--out',type=pathlib.Path)
+    a=p.parse_args(); cfg=read_catalog(a.file); now=dt.datetime.now(JST)
+    if a.operation=='rotate':
+        if not all([a.series,a.day,a.articles_root,a.receipts_root,a.out]):p.error("rotate requires series/day/roots/out")
+        key=rotate(cfg,a.series,a.day,a.articles_root,a.receipts_root,now=now)
+        a.out.write_text((key or '')+'\n',encoding='utf-8')
+        print('affiliate rotation: '+('selected' if key else 'eligible offer unavailable; publishing continues'))
+        return
     out=[]
     for k,v in cfg.items():
         status,_=eligibility(v,now)

@@ -58,7 +58,33 @@ async function pasteImage(page, imgPath) {
  * - \n (単一) → Shift+Enter で行内改行
  * ProseMirror は keyboard.type の \n を区切りに変換しないため、明示キープレスが必要。
  */
-async function typeTextWithParagraphs(page, text) {
+async function typeLineWithRequiredLinks(page, line, requiredLinks) {
+  const escape = text => text.replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[c]);
+  const hits = requiredLinks.filter(url => line.includes(url));
+  if (!hits.length) {
+    await page.keyboard.type(line, { delay: 1 });
+    return;
+  }
+  const positions = hits.map(url => ({url, at: line.indexOf(url)})).sort((a,b)=>a.at-b.at);
+  let offset = 0;
+  let html = '';
+  for (const {url,at} of positions) {
+    html += escape(line.slice(offset,at)) + '<a href="' + escape(url) + '">' + escape(url) + '</a>';
+    offset = at + url.length;
+  }
+  html += escape(line.slice(offset));
+  await page.evaluate(({html,line}) => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<p>' + html + '</p>');
+    data.setData('text/plain', line);
+    const editor = document.querySelector('[contenteditable="true"][role="textbox"], .ProseMirror');
+    if (!editor) throw new Error('Note editor not found');
+    editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
+  }, {html,line});
+}
+async function typeTextWithParagraphs(page, text, requiredLinks) {
   // 先頭末尾の余計な改行は段落数として数えない
   const trimmed = text.replace(/^\n+/, '').replace(/\n+$/, '');
   if (!trimmed) return;
@@ -68,7 +94,7 @@ async function typeTextWithParagraphs(page, text) {
     const lines = para.split('\n');
     for (let l = 0; l < lines.length; l++) {
       if (lines[l]) {
-        await page.keyboard.type(lines[l], { delay: 1 });
+        await typeLineWithRequiredLinks(page, lines[l], requiredLinks);
       }
       if (l < lines.length - 1) {
         // 段落内の単一改行 → 行内改行(<br>)
@@ -87,14 +113,14 @@ async function typeTextWithParagraphs(page, text) {
 /**
  * 本文を [IMG:N] マーカーで分割し、テキスト→画像→テキスト の順でタイプ&ペースト
  */
-async function typeBodyWithInlineImages(page, body, sectionImages) {
+async function typeBodyWithInlineImages(page, body, sectionImages, requiredLinks) {
   const parts = body.split(/\[IMG:(\d+)\]/);
   // parts = [text0, "0", text1, "1", text2, ...]
   for (let i = 0; i < parts.length; i++) {
     if (i % 2 === 0) {
       // テキストブロック (段落構造を保ってタイプ)
       if (parts[i]) {
-        await typeTextWithParagraphs(page, parts[i]);
+        await typeTextWithParagraphs(page, parts[i], requiredLinks);
       }
     } else {
       // [IMG:N] マーカー
@@ -260,7 +286,16 @@ async function main() {
     // 4. Type body with inline section images
     console.log('[note] typing body with inline images...');
     await bodyLocator.click();
-    await typeBodyWithInlineImages(page, body, section_images);
+    const requiredLinks = config.required_editor_links || [];
+    if (!Array.isArray(requiredLinks) || requiredLinks.length > 2 ||
+        requiredLinks.some(u => typeof u !== 'string' || !u.startsWith('https://') || !body.includes(u)))
+      throw new Error('Invalid required publication links');
+    await typeBodyWithInlineImages(page, body, section_images, requiredLinks);
+    if (requiredLinks.length) {
+      const hrefs = await bodyLocator.locator('a[href]').evaluateAll(anchors => anchors.map(a => a.getAttribute('href')));
+      if (requiredLinks.some(url => hrefs.filter(href => href === url).length !== 1))
+        throw new Error('A required publication hyperlink was not found exactly once in the editor');
+    }
 
     // 4b. Paste footer images (e.g., affiliate CTA banner) after body
     if (footer_images.length > 0) {

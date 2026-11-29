@@ -49,9 +49,46 @@ class TestAffiliateSeries(unittest.TestCase):
     def test_fallback_and_non_ad_slots_remain_ad_free(self):
         value = offer('genai_coding_saas', ['Devin'])
         self.assertIsNone(self.decide(value, 'Devinでテスト', 'コードを検証', 'methodology_fallback')[1])
-        self.assertIsNone(self.decide(value, 'Devinでテスト', 'コードを検証', 'ai_updates', 7)[1])
+        self.assertIsNotNone(self.decide(value, 'Devinでテスト', 'コードを検証', 'ai_updates', 7)[1])
 
     def test_unverified_ai_candidate_is_never_enabled(self):
         value = offer('genai_coding_saas', ['Devin'])
         value['eligibility']['noteAllowed'] = False
         self.assertIsNone(self.decide(value, 'Devinでテスト', 'コードを検証', 'ai_updates')[1])
+
+
+class TestAffiliateRotation(unittest.TestCase):
+    def test_receipt_only_rotation_retry_and_empty_category(self):
+        import json,tempfile
+        from datetime import date
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp); articles=base/'articles'; receipts=base/'receipts'
+            articles.mkdir(); receipts.mkdir()
+            aa=offer('genai_ops_saas',['ChatGPT'])
+            bb=offer('genai_ops_saas',['Claude'])
+            fx=offer('linux_api_vps')
+            aa['eligibility']['rotationOrder']=1
+            bb['eligibility']['rotationOrder']=2
+            cfg={'fx':fx,'b':bb,'a':aa}
+            today=date(2026,11,29)
+            def pick(series='ai_updates'):
+                return policy.rotate(cfg,series,today,articles,receipts,NOW)
+            self.assertEqual(pick(),'a')
+            self.assertEqual(pick('experiment'),'fx')
+            md=articles/'older'; md.mkdir()
+            receipt=receipts/'2026-11-27-education.json'
+            (md/'manifest.json').write_text(json.dumps(dict(adKey='a',adPresent=True,
+                title='旧記事',date='2026-11-27',editorialSeries='ai_updates',receiptPath=str(receipt))))
+            published=dict(status='published',title='旧記事',noteKey='nabc123',url='https://note.com/demo/n/nabc123')
+            receipt.write_text(json.dumps({**published,'status':'submitting'}))
+            self.assertEqual(pick(),'a')  # 未確定では進まない
+            receipt.write_text(json.dumps(published))
+            self.assertEqual(pick(),'b')
+            self.assertEqual(pick(),'b')  # 再実行で二重に進まない
+            self.assertEqual(policy.decide_rotated(cfg,'b',NOW)[1]['urls'][0]['url'],URL)
+            aa['eligibility']['noteAllowed']=False
+            bb['eligibility']['approved']=False
+            self.assertIsNone(pick())
+            self.assertIsNone(policy.decide_rotated(cfg,'b',NOW)[1])
+            fx['eligibility'].update(standingFooterAllowed=True,standingFooterEvidenceRef='fixture consent')
+            self.assertEqual(pick(),'fx')

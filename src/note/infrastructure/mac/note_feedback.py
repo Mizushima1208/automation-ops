@@ -197,8 +197,7 @@ def manifest(a):
     markdown=a.source_body.read_text(encoding="utf-8")
     first,_,remaining=markdown.partition("\n")
     if first.lstrip("# ").strip()==title.strip():markdown=remaining.lstrip()
-    ad_series="methodology_fallback" if j.get("editorialMode")=="methodology_fallback" else j.get("editorialSeries")
-    decision,offer=policy.decide(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate),title,markdown,a.affiliate_slot,series=ad_series)
+    decision,offer=policy.decide_rotated(policy.read_catalog(a.catalog),policy.read_proposal(a.affiliate) if a.affiliate_slot else None)
     if article.get("affiliate_selection")!=decision:raise ValueError("generator policy decision mismatch")
     adkey=decision["selectedKey"]
     expected=[offer["urls"][0]["url"]] if offer else []
@@ -219,6 +218,9 @@ def manifest(a):
             if not official_url(product,url):raise ValueError("official release source not allowed")
             if url not in official:official.append(url)
         article["body"] += "\n\n## 公式資料\n" + "\n".join("- "+url for url in official)
+    instagram_url="https://www.instagram.com/fx_auto_trade_ponchan/"
+    article["body"] += "\n\n## Instagramでも発信しています\n\nFX自動売買の相場の振り返りや運用記録を、短い動画で紹介しています。\n" + instagram_url
+    article["required_editor_links"]=expected+[instagram_url]
     article["receipt_path"]=str(a.receipt)
     article["publication_slot"]=j["date"]
     save(a.article,article)
@@ -229,6 +231,7 @@ def manifest(a):
         "articleFormat":a.format or None,"articleFormatSha256":a.format_hash or None,
         "evidenceIds":raw,"evidence":[{"id":i,**j["eligible"][i]} for i in raw],
         "hypothesisId":j["hypothesis"]["id"],"hypothesis":j["hypothesis"],"adKey":adkey,"adPresent":bool(adkey),"adSelectionReason":decision["reason"],
+        "instagramUrl":instagram_url,"requestedAdCoverage":"met" if adkey else "unavailable",
         "adFitReason":decision["fitReason"],"adCtaVersion":decision["ctaVersion"],
         "adConditionsCheckedAt":decision["conditionsCheckedAt"],"adExperiment":decision["experiment"],
         "adMetrics":{"clicks":None,"conversions":None,"approvedConversions":None,"approvedRevenue":None}})

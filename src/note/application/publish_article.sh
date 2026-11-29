@@ -137,12 +137,10 @@ fi
 # 全プロンプト共通の戦略マスタ参照 (各テーマプロンプトに含める)
 STRATEGIES_REF='【現行戦略】日誌内に出典付きで示された範囲だけを例として使う。表示されていない構成・戦略・期間は不明。'
 
-# 使えるアフィリエイト一覧（選択中のAIが関連記事を最大3個選ぶ）
+# 広告は本文作成AIではなく日付ルート内の掲載履歴で選ぶ。
 mkdir -p "$NOTE_WORK"
 rm -f "$NOTE_WORK"/note_affiliates.txt
-AFFILIATE_CATALOG=$(/usr/bin/python3 -B "$IMAGE_DIR/note_affiliate_policy.py" catalog "$NOTE_ROOT/config/affiliates.json" --series "$SERIES" 2>> "$LOG") || AFFILIATE_CATALOG="(適格案件なし)"
-AFFILIATE_REF="【広告候補】下記は許可証跡がそろった候補のみ。記事の主題と環境に合う場合のみJSONのadKeyで1件提案。別案件の代替提案は不要。関連性が不明ならnull。選定は掲載面・条件・本文の一致を別工程が検証する。本文に広告URL、利用体験談、広告説明、保証文を書かない。
-$AFFILIATE_CATALOG"
+AFFILIATE_REF="広告は後工程で別枠に挿入。本文に広告やリンクを書かない。adKey は null を返す。"
 
 # Prepare facts and published titles outside the AI process (no Claude-only MCP).
 if [ "$FIXTURE" != --feedback-fixture ]; then
@@ -268,6 +266,9 @@ if [ "$accepted" != 1 ]; then
     exit 0
 fi
 echo "=== $(date) note-daily: article selected, mode=$mode ===" >> "$LOG"
+/usr/bin/python3 -B "$IMAGE_DIR/note_affiliate_policy.py" rotate "$NOTE_ROOT/config/affiliates.json" \
+    --series "$SERIES" --day "$TODAY" --articles-root "$NOTE_REPORTS/note-articles" \
+    --receipts-root "$NOTE_REPORTS/note-publications" --out "$AFFILIATE_FILE" >> "$LOG" 2>&1 || exit 1
 SUBTITLE="${NOTE_ARTICLE_SUBTITLE:-自動売買日記}"
 TAGS="FX自動売買,自動売買,アルゴリズムトレード,システムトレード,FX,Node.js,投資日記"
 
