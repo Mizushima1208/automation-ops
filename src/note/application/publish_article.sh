@@ -6,6 +6,13 @@ BROWSER_DIR="$CODE_ROOT/infrastructure/browser"
 IMAGE_DIR="$CODE_ROOT/infrastructure/image"
 TRADE_ROOT="${NOTE_TRADE_ROOT:-$HOME/src/trade-automate-gmo}"
 NOTE_ROOT="${NOTE_RUNTIME_ROOT:-$HOME/src/note-mcp-server}"
+NOTE_OUTPUT="${NOTE_OUTPUT_DIR:-$TRADE_ROOT/reports}"
+NOTE_WORK="${NOTE_WORK_DIR:-$TRADE_ROOT/tmp}"
+NOTE_LOGS="${NOTE_LOG_DIR:-$TRADE_ROOT/logs}"
+NOTE_LOCK="${NOTE_LOCK_PATH:-$TRADE_ROOT/logs/.note-daily.lock}"
+NOTE_DIARY="${NOTE_DIARY_DIR:-$TRADE_ROOT/reports/fx-daily-diary}"
+NOTE_RELEASES="${NOTE_AI_UPDATES_DIR:-$TRADE_ROOT/reports/note-feedback/ai-updates}"
+export NOTE_AFFILIATE_SELECTION="$NOTE_WORK/note_affiliates.txt"
 export NOTE_RUNTIME_ROOT="$NOTE_ROOT"
 export NOTE_TRADE_ROOT="$TRADE_ROOT"
 export NOTE_STATS_AUTH_STATE="${NOTE_STATS_AUTH_STATE:-$HOME/.note-mcp-state.json}"
@@ -56,8 +63,8 @@ case "$FIXTURE" in
 esac
 FB="$D/note_feedback.py"
 bounded() { /usr/bin/python3 "$D/note_timeout.py" "$@"; }
-LOG_DIR="$TRADE_ROOT/logs"
-mkdir -p "$LOG_DIR" || exit 1
+LOG_DIR="$NOTE_LOGS"
+mkdir -p "$LOG_DIR" "$(dirname -- "$NOTE_LOCK")" || exit 1
 TODAY=$(TZ=Asia/Tokyo date +%Y-%m-%d)
 DOW=$(TZ=Asia/Tokyo date +%u)
 if [ "$FIXTURE" = --feedback-fixture ]; then
@@ -75,11 +82,11 @@ esac
 LOG="$LOG_DIR/note-daily-$TODAY.log"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
-NOTE_REPORTS="$TRADE_ROOT/reports"
+NOTE_REPORTS="$NOTE_OUTPUT"
 ATTEMPT="$NOTE_REPORTS/note-publications/$TODAY-publish-attempt"
 HEALTH="$NOTE_REPORTS/note-feedback/health/$TODAY.json"
 STATE=preflight_failed
-LOCK_DIR="$LOG_DIR/.note-daily.lock"
+LOCK_DIR="$NOTE_LOCK"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     echo "=== $(date) note-daily skip: lock held; not removed ===" >> "$LOG"
     exit 0
@@ -88,9 +95,15 @@ health() { /usr/bin/python3 "$FB" mark "$HEALTH" "$TODAY" "$STATE" --series "$SE
 trap 'rc=$?; health >> "$LOG" 2>&1 || :; rmdir "$LOCK_DIR" 2>/dev/null || :; exit "$rc"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+if [ "$NOTE_LOGS" != "$TRADE_ROOT/logs" ] && [ "${NOTE_LEGACY_LOG_ALIAS:-0}" = 1 ]; then
+    LEGACY_LOG="$TRADE_ROOT/logs/note-daily-$TODAY.log"
+    if [ ! -e "$LEGACY_LOG" ] && [ ! -L "$LEGACY_LOG" ]; then
+        touch "$LOG" && ln "$LOG" "$LEGACY_LOG" || exit 1
+    fi
+fi
 echo "=== $(date) note-daily start (dow=$DOW) ===" >> "$LOG"
 inspect_receipt() {
-    /usr/bin/python3 "$D/note_health.py" --root "$TRADE_ROOT" --note-root "$NOTE_ROOT" --date "$TODAY" --publisher "$BROWSER_DIR/post-with-images.js" --node "$NODE" --inspect
+    /usr/bin/python3 "$D/note_health.py" --root "$TRADE_ROOT" --reports-root "$NOTE_REPORTS" --lock-path "$LOCK_DIR" --note-root "$NOTE_ROOT" --date "$TODAY" --publisher "$BROWSER_DIR/post-with-images.js" --node "$NODE" --inspect
 }
 if [ -e "$ATTEMPT" ] || compgen -G "$NOTE_REPORTS/note-publications/$TODAY-*.json" >/dev/null; then
     STATE=publication_unknown
@@ -125,8 +138,8 @@ fi
 STRATEGIES_REF='【現行戦略】日誌内に出典付きで示された範囲だけを例として使う。表示されていない構成・戦略・期間は不明。'
 
 # 使えるアフィリエイト一覧（選択中のAIが関連記事を最大3個選ぶ）
-mkdir -p "$TRADE_ROOT/tmp"
-rm -f "$TRADE_ROOT/tmp"/note_affiliates.txt
+mkdir -p "$NOTE_WORK"
+rm -f "$NOTE_WORK"/note_affiliates.txt
 AFFILIATE_CATALOG=$(/usr/bin/python3 -B "$IMAGE_DIR/note_affiliate_policy.py" catalog "$NOTE_ROOT/config/affiliates.json" 2>> "$LOG") || AFFILIATE_CATALOG="(適格案件なし)"
 AFFILIATE_REF="【広告候補】下記は許可証跡がそろった候補のみ。記事の主題と環境に合う場合のみJSONのadKeyで1件提案。別案件の代替提案は不要。関連性が不明ならnull。選定は掲載面・条件・本文の一致を別工程が検証する。本文に広告URL、利用体験談、広告説明、保証文を書かない。
 $AFFILIATE_CATALOG"
@@ -137,9 +150,9 @@ if [ "$SERIES" = experiment ]; then
 REQUIRE_LIVE_HISTORY=1 /usr/bin/python3 "$TRADE_ROOT/reports/build_trade_history.py" >> "$LOG" 2>&1 || echo "=== $(date) note-daily: fresh trade history unavailable ===" >> "$LOG"
 fi
 cd "$NOTE_ROOT" || exit 1
-"$NODE" "$BROWSER_DIR/list-my-notes.js" "$TRADE_ROOT/tmp/note_existing_posts.json" >> "$LOG" 2>&1 || exit 1
+"$NODE" "$BROWSER_DIR/list-my-notes.js" "$NOTE_WORK/note_existing_posts.json" >> "$LOG" 2>&1 || exit 1
 else
-    cp "$HOME/fixture/note_existing_posts.json" "$TRADE_ROOT/tmp/note_existing_posts.json" || exit 1
+    cp "$HOME/fixture/note_existing_posts.json" "$NOTE_WORK/note_existing_posts.json" || exit 1
 fi
 # Two editorial series. The artifact keys education/progress are kept for
 # the existing receipt, health, and weekly readers.
@@ -194,13 +207,13 @@ if load_note_quality; then
 fi
 
 # Same actual prompt assembly and manifest path for production and fixture.
-BODY_FILE="$TRADE_ROOT/tmp/note_body.txt"
-AFFILIATE_FILE="$TRADE_ROOT/tmp/note_affiliates.txt"
-SELECTION="$TRADE_ROOT/tmp/note_story_selection.json"
-CONTEXT="$TRADE_ROOT/tmp/note_feedback_input.json"
-EXCLUDED="$TRADE_ROOT/tmp/note_excluded_evidence_ids.txt"
+BODY_FILE="$NOTE_WORK/note_body.txt"
+AFFILIATE_FILE="$NOTE_WORK/note_affiliates.txt"
+SELECTION="$NOTE_WORK/note_story_selection.json"
+CONTEXT="$NOTE_WORK/note_feedback_input.json"
+EXCLUDED="$NOTE_WORK/note_excluded_evidence_ids.txt"
 : > "$EXCLUDED" || exit 1
-FACTS=$(/usr/bin/python3 "$FB" titles "$TRADE_ROOT/tmp/note_existing_posts.json" 2>> "$LOG") || { STATE=skipped_title_unverified; exit 1; }
+FACTS=$(/usr/bin/python3 "$FB" titles "$NOTE_WORK/note_existing_posts.json" 2>> "$LOG") || { STATE=skipped_title_unverified; exit 1; }
 BASE_PROMPT="$PROMPT"
 FALLBACK_PROMPT='noteの記事本文だけを生成する。シリーズ: 自動売買の方法論（補欠題材）。
 入力の未掲載候補から一つを選び、読者の課題、再現できる手順、架空の例、限界を順に書く。
@@ -216,7 +229,7 @@ for round in 1 2 3 4; do
     collect_args=()
     if [ "$mode" = fallback ]; then collect_args+=(--fallback); fi
     rm -f "$BODY_FILE" "$SELECTION" "$CONTEXT" "$AFFILIATE_FILE"
-    MATERIAL=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_REPORTS/fx-daily-diary" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "${NOTE_AI_UPDATES_DIR:-$NOTE_REPORTS/note-feedback/ai-updates}" --out "$CONTEXT" --selection "$SELECTION" --excluded "$EXCLUDED" ${collect_args[@]+"${collect_args[@]}"} 2>> "$LOG")
+    MATERIAL=$(/usr/bin/python3 "$FB" collect --diary "$NOTE_DIARY" --articles-root "$NOTE_REPORTS/note-articles" --quality "$NOTE_QUALITY_PATH" --date "$TODAY" --theme "$THEME" --series "$SERIES" --ai-dir "$NOTE_RELEASES" --out "$CONTEXT" --selection "$SELECTION" --excluded "$EXCLUDED" ${collect_args[@]+"${collect_args[@]}"} 2>> "$LOG")
     COLLECT_RC=$?
     if [ "$COLLECT_RC" = 3 ]; then
         echo "=== $(date) note-daily: no unused topic, mode=$mode ===" >> "$LOG"
@@ -240,7 +253,7 @@ $FACTS"
         WRITER="$HOME/fixture/note_writer_result_$round.json"
         [ -f "$WRITER" ] || WRITER="$HOME/fixture/note_writer_result.json"
     else
-        WRITER="$TRADE_ROOT/tmp/note_writer_result.json"
+        WRITER="$NOTE_WORK/note_writer_result.json"
         bounded 650 "$HOME/.local/bin/automation-ai" -p "$PROMPT" --tools '' --model claude-sonnet-4-6 > "$WRITER" 2>> "$LOG" || continue
     fi
     /usr/bin/python3 "$FB" writer "$WRITER" "$BODY_FILE" "$SELECTION" "$AFFILIATE_FILE" >> "$LOG" 2>&1 || continue
@@ -251,7 +264,7 @@ $FACTS"
         STATE=skipped_editorial
         continue
     fi
-    if ! /usr/bin/python3 "$D/check_title.py" "$TRADE_ROOT/tmp/note_existing_posts.json" "$TITLE" >> "$LOG" 2>&1
+    if ! /usr/bin/python3 "$D/check_title.py" "$NOTE_WORK/note_existing_posts.json" "$TITLE" >> "$LOG" 2>&1
     then
         /usr/bin/python3 "$FB" candidate "$CONTEXT" "$SELECTION" "$EXCLUDED" --reject >> "$LOG" 2>&1 || exit 1
         STATE=skipped_title_unverified

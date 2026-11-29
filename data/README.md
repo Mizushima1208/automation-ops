@@ -12,4 +12,4 @@
 | [`note`](../src/note/) | [input](note/input/) | [output](note/output/) |
 | [`stock_review`](../src/stock_review/) | [input](stock_review/input/) | [output](stock_review/output/) |
 
-既存の定期処理の読み書き先はまだ切り替えていない。
+noteのMac起動口は `src/note/interface/mac/run.sh`。他のフローは既存の保存先を変更していない。

@@ -515,7 +515,7 @@ def _eyecatch_title_centered(img, title, subtitle, W, H):
     return img
 
 
-SELECTED_AFFILIATES_PATH = os.path.expanduser(
+SELECTED_AFFILIATES_PATH = os.environ.get("NOTE_AFFILIATE_SELECTION") or os.path.expanduser(
     os.path.join(os.environ.get("NOTE_TRADE_ROOT", os.path.expanduser("~/src/trade-automate-gmo")), "tmp/note_affiliates.txt")
 )
 

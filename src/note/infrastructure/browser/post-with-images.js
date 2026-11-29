@@ -342,9 +342,9 @@ async function main() {
 
     // Save state
     const state = await context.storageState();
-    fs.writeFileSync(STATE_PATH, JSON.stringify(state));
+    fs.writeFileSync(STATE_PATH, JSON.stringify(state), {mode:0o600});
 
-    await page.screenshot({ path: '/tmp/note_post_final.png' });
+    await page.screenshot({ path: path.join(path.dirname(jsonPath), 'note_post_final.png') });
     console.log(`[note] done. noteKey=${noteKey}`);
     console.log(JSON.stringify({ ok: true, noteKey, url: `https://note.com/${USERNAME}/n/${noteKey}` }));
 

@@ -111,7 +111,7 @@ def collect(a):
     monday=day-dt.timedelta(days=day.weekday()+7)
     start=monday if a.theme=="progress" and not a.series else day-dt.timedelta(days=6)
     eligible={}; journals={}; used=set()
-    for mp in a.diary.parent.glob("note-articles/*/manifest.json"):
+    for mp in (a.articles_root or a.diary.parent/"note-articles").glob("*/manifest.json"):
         try:
             old=load(mp)
             if old.get("date","") < a.date:
@@ -283,7 +283,7 @@ def main():
     ap=argparse.ArgumentParser(); sub=ap.add_subparsers(dest="cmd",required=True)
     x=sub.add_parser("collect")
     for n in ("diary","quality","out","selection"): x.add_argument("--"+n,type=P,required=True)
-    x.add_argument("--date",required=True);x.add_argument("--theme",required=True);x.add_argument("--series",choices=("ai_updates","experiment"));x.add_argument("--ai-dir",type=P);x.add_argument("--fallback",action="store_true");x.add_argument("--excluded",type=P)
+    x.add_argument("--date",required=True);x.add_argument("--theme",required=True);x.add_argument("--series",choices=("ai_updates","experiment"));x.add_argument("--ai-dir",type=P);x.add_argument("--articles-root",type=P);x.add_argument("--fallback",action="store_true");x.add_argument("--excluded",type=P)
     x=sub.add_parser("manifest")
     for n in ("article","context","selection","affiliate","catalog","receipt","output"): x.add_argument("--"+n,type=P,required=True)
     x.add_argument("--affiliate-policy",type=P,required=True)

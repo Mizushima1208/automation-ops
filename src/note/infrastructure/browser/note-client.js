@@ -81,7 +81,7 @@ async function verifySession(ctx) {
 async function saveState() {
   if (!context) return;
   const state = await context.storageState();
-  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
+  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2), {mode:0o600});
 }
 
 function markdownToHtml(md) {

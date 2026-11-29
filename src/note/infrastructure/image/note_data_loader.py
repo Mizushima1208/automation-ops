@@ -5,7 +5,7 @@ trade-history.json / strategy-performance.json から集計を返す。
 import json
 import os
 
-REPORTS_DIR = os.path.join(os.environ.get("NOTE_TRADE_ROOT", os.path.expanduser("~/src/trade-automate-gmo")), "reports")
+REPORTS_DIR = os.environ.get("NOTE_FX_REPORTS_DIR") or os.path.join(os.environ.get("NOTE_TRADE_ROOT", os.path.expanduser("~/src/trade-automate-gmo")), "reports")
 TRADE_HISTORY_PATH = os.path.join(REPORTS_DIR, "trade-history.json")
 STRATEGY_PERF_PATH = os.path.join(REPORTS_DIR, "strategy-performance.json")
 ACTIVE_STRATEGIES_PATH = os.path.join(REPORTS_DIR, "active-strategies.json")
